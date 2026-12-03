@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { effectiveDate, extractBhoriPrices, parseUnbArticle, parseUnbSearch } from '../src/sources/bajusMirror';
 import unbGold1031 from './fixtures/unb-gold-2026-10-31.html?raw';
+import unbGold1202 from './fixtures/unb-gold-2026-12-02.html?raw';
 import { FIXTURES, UNB_ARTICLE_URL } from './helpers';
 
 describe('parseUnbSearch', () => {
@@ -50,6 +51,29 @@ describe('parseUnbArticle', () => {
     });
     // "The new prices came into effect at 10am on Saturday": published Saturday 31 October.
     expect(new Set(points.map((p) => p.date))).toEqual(new Set(['2026-10-31']));
+    expect(warnings).toEqual([]);
+  });
+
+  it('skips a lakh threshold, reads the price from the next sentence and follows a karat list', async () => {
+    // "brought the price of 22-carat gold … back below Tk 2 lakh per bhori (11.664 grams). It has been set
+    // at Tk 199,454": reading "Tk 2" as the 22K price stalled gold from 27 November to 3 December. The
+    // same report has "gold under the traditional method" and "22-carat silver sells at Tk 3,208 per bhori,
+    // 21-carat at Tk 3,091, …", and repeats 1 December's prices further down.
+    const url = 'https://unb.com.bd/category/Business/gold-prices-fall-by-tk-4199-in-two-rounds-after-four-straight-hikes/201804';
+    const { points, warnings } = await parseUnbArticle(unbGold1202, url);
+    const v = Object.fromEntries(points.map((p) => [p.series_key, p.value]));
+    expect(v).toEqual({
+      gold_22k: 199_454,
+      gold_21k: 190_473,
+      gold_18k: 163_646,
+      gold_traditional: 133_378,
+      silver_22k: 3_208,
+      silver_21k: 3_091,
+      silver_18k: 2_624,
+      silver_traditional: 1_983,
+    });
+    // "the new rates took effect this morning": published Wednesday 2 December.
+    expect(new Set(points.map((p) => p.date))).toEqual(new Set(['2026-12-02']));
     expect(warnings).toEqual([]);
   });
 
