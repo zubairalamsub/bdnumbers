@@ -8,7 +8,17 @@ keeps using D1, so rows written after the export stay only in D1 until you copy 
 - `convert.mjs`: turns a D1 export into one SQL file holding the schema, the data (`COPY`), the
   `runs.id` sequence and a row-count check. It has no dependencies and needs Node 22.13+.
 
-## Steps
+## Schema only (empty tables)
+
+To create the same tables without copying any data, run `schema.sql` on its own:
+
+```bash
+psql "postgresql://USER@HOST:5432/bdnumbers" -v ON_ERROR_STOP=1 -1 -f tools/d1-to-postgres/schema.sql
+```
+
+`-1` runs it in one transaction, so a failure leaves nothing half-created.
+
+## Steps (schema and data)
 
 1. Export D1 (from `worker/`, logged in with `npx wrangler login`):
 
