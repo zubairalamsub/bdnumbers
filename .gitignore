@@ -18,3 +18,7 @@ data/seed/*.csv
 
 # Lighthouse CI output
 .lighthouseci/
+
+# D1 → Postgres exports (tools/d1-to-postgres)
+bdnumbers-d1.sql
+bdnumbers-postgres.sql
