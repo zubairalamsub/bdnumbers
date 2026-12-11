@@ -87,8 +87,8 @@ cached responses with one batch each (`POST /internal/batch/daily`, `POST /inter
    ```bash
    cloudflared tunnel login                      # opens a Cloudflare authorisation link; pick bdrate.fyi
    cloudflared tunnel create bdnumbers-api
-   sudo install -d /etc/cloudflared && sudo cp ~/.cloudflared/<TUNNEL_ID>.json /etc/cloudflared/
-   # /etc/cloudflared/config.yml from deploy/cloudflared-config.yml.example
+   sudo install -d /etc/cloudflared && sudo cp ~/.cloudflared/TUNNEL_ID.json /etc/cloudflared/   # TUNNEL_ID: see cloudflared tunnel list
+   # /etc/cloudflared/config.yml from deploy/cloudflared-config.yml.example, with TUNNEL_ID replaced
    sudo cloudflared service install && sudo systemctl enable --now cloudflared
    ```
 3. Move the hostname: remove the Worker's `api.bdrate.fyi` custom domain (*Workers & Pages → bdnumbers-api →
