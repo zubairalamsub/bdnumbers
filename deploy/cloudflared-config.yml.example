@@ -1,0 +1,9 @@
+# /etc/cloudflared/config.yml: api.bdrate.fyi → the API on this VM's loopback, through a Cloudflare Tunnel.
+# The tunnel connects out to Cloudflare, so no inbound port is opened. See deploy/README.md.
+tunnel: TUNNEL_ID
+credentials-file: /etc/cloudflared/TUNNEL_ID.json
+
+ingress:
+  - hostname: api.bdrate.fyi
+    service: http://127.0.0.1:8787
+  - service: http_status:404

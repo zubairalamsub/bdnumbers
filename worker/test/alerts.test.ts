@@ -1,7 +1,7 @@
-import { env } from 'cloudflare:workers';
+import { env } from './env';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildMime, checkAlerts, sendTestAlert } from '../src/alerts';
-import type { Env } from '../src/env';
+import type { EmailSender, Env } from '../src/env';
 import type { RunResult } from '../src/run';
 import { resetStorage } from './helpers';
 
@@ -9,7 +9,7 @@ const NOW = new Date('2026-10-25T07:00:00Z');
 
 function alertEnv() {
   const send = vi.fn(async (_message: unknown) => ({ messageId: 'test' }));
-  return { env: { ...env, ALERT_TO: 'owner@example.com', ALERT_EMAIL: { send } as unknown as SendEmail } as Env, send };
+  return { env: { ...env, ALERT_TO: 'owner@example.com', ALERT_EMAIL: { send } as unknown as EmailSender } as Env, send };
 }
 
 /** Log a finished run and return its result as runSource would. */

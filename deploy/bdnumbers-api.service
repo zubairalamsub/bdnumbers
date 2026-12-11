@@ -1,0 +1,37 @@
+# The bdnumbers API and its scheduled batches (see deploy/README.md).
+# Install: sudo cp deploy/bdnumbers-api.service /etc/systemd/system/ && sudo systemctl daemon-reload
+[Unit]
+Description=bdnumbers API (Hono on Node, Postgres)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bdnumbers
+Group=bdnumbers
+WorkingDirectory=/opt/bdnumbers/worker
+EnvironmentFile=/etc/bdnumbers/api.env
+# Intermediate certificates some source sites leave out of their TLS chain (see the file).
+Environment=NODE_EXTRA_CA_CERTS=/opt/bdnumbers/deploy/extra-ca.pem
+ExecStart=/usr/bin/node --import tsx src/node/main.ts
+Restart=on-failure
+RestartSec=5
+# Shutdown lets a running batch finish (the app waits up to 120 s).
+TimeoutStopSec=150
+KillSignal=SIGTERM
+
+# Hardening: the app needs the network and its code, nothing else.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictNamespaces=true
+
+[Install]
+WantedBy=multi-user.target

@@ -65,7 +65,7 @@ export function divisionInvokerFor(env: Env): DivisionInvoker {
       headers: { authorization: `Bearer ${env.INTERNAL_TOKEN}` },
     });
     if (!res.ok) throw new Error(`district weather ${division}: HTTP ${res.status}`);
-    return res.json<Record<string, DistrictWeather>>();
+    return (await res.json()) as Record<string, DistrictWeather>;
   };
 }
 

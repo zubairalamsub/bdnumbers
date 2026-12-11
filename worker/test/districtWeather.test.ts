@@ -1,8 +1,8 @@
 import { DISTRICTS, MET_API_URL, type DistrictWeatherResponse } from '@bdnumbers/shared';
-import { env } from 'cloudflare:workers';
+import { env } from './env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DISTRICT_WEATHER_KEY, DIVISION_IDS, refreshDistrictWeather, snapshotDistricts } from '../src/districtWeather';
-import { FIXTURES, calledUrls, httpStatus, mockFetch, request, resetStorage } from './helpers';
+import { FIXTURES, calledUrls, httpStatus, json, mockFetch, request, resetStorage } from './helpers';
 
 const met = () => new Response(FIXTURES.met, { headers: { 'content-type': 'application/json' } });
 const stored = () => env.CACHE.get<DistrictWeatherResponse>(DISTRICT_WEATHER_KEY, 'json');
@@ -74,7 +74,7 @@ describe('GET /api/weather/districts.json', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('public, max-age=300');
     expect(res.headers.get('access-control-allow-origin')).toBe('*');
-    const body = await res.json<DistrictWeatherResponse>();
+    const body = await json<DistrictWeatherResponse>(res);
     expect(Object.keys(body.districts)).toHaveLength(56);
   });
 });
@@ -90,6 +90,6 @@ describe('POST /internal/district-weather/:division', () => {
   it("returns the division's districts", async () => {
     mockFetch({ [MET_API_URL]: met });
     const res = await request('/internal/district-weather/sylhet', { method: 'POST', headers: auth });
-    expect(Object.keys(await res.json()).sort()).toEqual(['habiganj', 'moulvibazar', 'sunamganj']);
+    expect(Object.keys(await json<object>(res)).sort()).toEqual(['habiganj', 'moulvibazar', 'sunamganj']);
   });
 });

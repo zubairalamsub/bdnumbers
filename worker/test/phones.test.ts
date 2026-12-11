@@ -1,5 +1,5 @@
 import { PHONE_SHOPS, parsePhoneName, type PhoneHistoryResponse, type PhonesResponse } from '@bdnumbers/shared';
-import { env } from 'cloudflare:workers';
+import { env } from './env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runBatch } from '../src/cron';
 import type { Env } from '../src/env';

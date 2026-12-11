@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto';
+
 const encoder = new TextEncoder();
 
 /** Constant-time check of an `Authorization: Bearer <token>` header. False when no token is configured. */
@@ -8,5 +10,5 @@ export async function bearerMatches(header: string | undefined, expected: string
     crypto.subtle.digest('SHA-256', encoder.encode(header.slice('Bearer '.length))),
     crypto.subtle.digest('SHA-256', encoder.encode(expected)),
   ]);
-  return crypto.subtle.timingSafeEqual(given, wanted);
+  return timingSafeEqual(new Uint8Array(given), new Uint8Array(wanted));
 }
