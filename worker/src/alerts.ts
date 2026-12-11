@@ -1,4 +1,3 @@
-import { EmailMessage } from 'cloudflare:email';
 import type { Env } from './env';
 import { errorMessage } from './lib/errors';
 import type { RunResult } from './run';
@@ -17,7 +16,7 @@ const alertKey = (source: string) => `alert:${source}`;
 const dhakaTime = (iso: string) => new Date(Date.parse(iso) + 6 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ');
 
 /**
- * Email the owner (Cloudflare Email Routing, free) when a source has failed twice in a row, and again
+ * Email the owner (through env.ALERT_EMAIL; unset means off) when a source has failed twice in a row, and again
  * when it next succeeds. Each outage sends one "failing" and one "recovered" email however many runs it
  * spans; open outages live in KV under alert:<source>, so KV is written only when the state changes.
  * One email covers every source that changed state in the batch.
@@ -85,7 +84,7 @@ export async function sendTestAlert(env: Env, now = new Date()): Promise<AlertOu
   }
 }
 
-/** A plain-text email as raw MIME (what the send_email binding takes). */
+/** A plain-text email as raw MIME (what an EmailSender takes). */
 export function buildMime(from: string, to: string, subject: string, text: string, now: Date): string {
   return [
     `From: bdrate.fyi alerts <${from}>`,
@@ -103,5 +102,5 @@ export function buildMime(from: string, to: string, subject: string, text: strin
 
 async function sendEmail(env: Env, to: string, subject: string, text: string, now: Date): Promise<void> {
   const from = env.ALERT_FROM ?? 'alerts@bdrate.fyi';
-  await env.ALERT_EMAIL!.send(new EmailMessage(from, to, buildMime(from, to, subject, text, now)));
+  await env.ALERT_EMAIL!.send({ from, to, raw: buildMime(from, to, subject, text, now) });
 }

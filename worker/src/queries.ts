@@ -16,6 +16,7 @@ import {
   type StatusResponse,
 } from '@bdnumbers/shared';
 import { SOURCES } from './sources';
+import type { Db } from './storage/types';
 
 type Ref = [date: string, value: number];
 
@@ -39,10 +40,15 @@ interface OverrideRow {
   note: string | null;
 }
 
-/** The point on or before `modifier` (e.g. '-7 days') relative to the latest date, as json [date, value]. */
-function refBefore(modifier: string): string {
-  const target = `CASE WHEN length(l.d) > 10 THEN strftime('%Y-%m-%dT%H:%M', l.d, '${modifier}') ELSE date(l.d, '${modifier}') END`;
-  return `(SELECT json_array(q.date, q.value) FROM points q
+/**
+ * The point on or before `interval` (e.g. '7 days') before the latest date, as json [date, value]. Dates are
+ * text: a day (YYYY-MM-DD) or an hour (YYYY-MM-DDTHH:MM); the target keeps the same form so text order works.
+ */
+function refBefore(interval: string): string {
+  const target = `CASE WHEN length(l.d) > 10
+      THEN to_char(l.d::timestamp - interval '${interval}', 'YYYY-MM-DD"T"HH24:MI')
+      ELSE to_char(l.d::date - interval '${interval}', 'YYYY-MM-DD') END`;
+  return `(SELECT json_build_array(q.date, q.value) FROM points q
            WHERE q.series_key = l.key AND q.date <= ${target} ORDER BY q.date DESC LIMIT 1)`;
 }
 
@@ -53,11 +59,11 @@ const LATEST_SQL = `
     SELECT s.key, (SELECT MAX(q.date) FROM points q WHERE q.series_key = s.key) AS d FROM series s
   )
   SELECT p.series_key, p.date, p.value, p.meta, p.fetched_at, p.stale,
-    (SELECT json_array(q.date, q.value) FROM points q
+    (SELECT json_build_array(q.date, q.value) FROM points q
       WHERE q.series_key = l.key AND q.date < l.d ORDER BY q.date DESC LIMIT 1) AS prev,
-    ${refBefore('-7 days')} AS d7,
-    ${refBefore('-30 days')} AS d30,
-    ${refBefore('-1 years')} AS y1
+    ${refBefore('7 days')} AS d7,
+    ${refBefore('30 days')} AS d30,
+    ${refBefore('1 year')} AS y1
   FROM last l JOIN points p ON p.series_key = l.key AND p.date = l.d`;
 
 interface Draft {
@@ -74,7 +80,7 @@ interface Draft {
 const ORDER = new Map(SERIES.map((s, i) => [s.key, i]));
 
 /** Latest value of every series with change vs the previous point and 7d/30d/1y ago. Manual overrides win. */
-export async function buildLatest(db: D1Database): Promise<LatestResponse> {
+export async function buildLatest(db: Db): Promise<LatestResponse> {
   const [latest, overrides, lastOk] = await db.batch([
     db.prepare(LATEST_SQL),
     db.prepare('SELECT series_key, date, value, note FROM manual_overrides ORDER BY date'),
@@ -182,18 +188,18 @@ export function change(ref: Ref | null, value: number): Change | null {
 }
 
 /** History of one series between optional inclusive dates (date-only bounds include all hours of that day). */
-export async function buildHistory(db: D1Database, def: SeriesDef, from: string | null, to: string | null): Promise<SeriesHistory> {
+export async function buildHistory(db: Db, def: SeriesDef, from: string | null, to: string | null): Promise<SeriesHistory> {
   const [points, overrides] = await db.batch([
     db
       .prepare(
         `SELECT date, value, stale FROM points
-         WHERE series_key = ?1 AND date >= ?2 AND substr(date, 1, length(?3)) <= ?3 ORDER BY date`,
+         WHERE series_key = ?1 AND date >= ?2::text AND substr(date, 1, length(?3::text)) <= ?3::text ORDER BY date`,
       )
       .bind(def.key, from ?? '0000', to ?? '9999'),
     db
       .prepare(
         `SELECT date, value FROM manual_overrides
-         WHERE series_key = ?1 AND date >= ?2 AND substr(date, 1, length(?3)) <= ?3`,
+         WHERE series_key = ?1 AND date >= ?2::text AND substr(date, 1, length(?3::text)) <= ?3::text`,
       )
       .bind(def.key, from ?? '0000', to ?? '9999'),
   ]);
@@ -221,11 +227,12 @@ interface RunRow {
 }
 
 /** Last run, last success, 24h failure count and stale series for every source. */
-export async function buildStatus(db: D1Database): Promise<StatusResponse> {
+export async function buildStatus(db: Db): Promise<StatusResponse> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const [lastRuns, lastOk, failures, stale] = await db.batch([
     db.prepare(
-      `SELECT r.* FROM runs r JOIN (SELECT source, MAX(id) AS id FROM runs GROUP BY source) m ON m.id = r.id`,
+      `SELECT r.* FROM runs r JOIN (SELECT source, MAX(id) AS id FROM runs GROUP BY source) m ON m.id = r.id
+       ORDER BY r.source`,
     ),
     db.prepare('SELECT source, MAX(finished_at) AS at FROM runs WHERE ok = 1 GROUP BY source'),
     db.prepare('SELECT source, COUNT(*) AS n FROM runs WHERE ok = 0 AND started_at >= ?1 GROUP BY source').bind(since),
@@ -275,7 +282,7 @@ function toRunSummary(r: RunRow): RunSummary {
  * Series whose latest value was fetched on Dhaka-local `today` and differs from the point before it.
  * Only each series' latest point counts, so a backfill of older days fetched today isn't a "change".
  */
-export async function buildChanges(db: D1Database, today: string): Promise<ChangesResponse> {
+export async function buildChanges(db: Db, today: string): Promise<ChangesResponse> {
   const { results } = await db
     .prepare(
       `SELECT p.series_key, p.date, p.value, p.fetched_at,

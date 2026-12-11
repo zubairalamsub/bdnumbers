@@ -21,7 +21,7 @@ async function step<T>(env: Env, name: Step): Promise<T> {
     headers: { authorization: `Bearer ${env.INTERNAL_TOKEN}` },
   });
   if (!res.ok) throw new Error(`phones ${name}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
-  return res.json<T>();
+  return (await res.json()) as T;
 }
 
 /** The hourly crawl of every shop; phones.json is rebuilt when any shop's prices changed. */

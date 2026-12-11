@@ -1,3 +1,4 @@
+import { HTMLRewriter, type ElementHandlers, type TextChunk } from 'html-rewriter-wasm';
 import { cleanText, decodeEntities } from './text';
 
 export { cleanText, decodeEntities, describePage } from './text';
@@ -8,13 +9,13 @@ export interface Anchor {
 }
 
 /**
- * Collects table cells, element text and attributes in a single HTMLRewriter pass.
- * HTMLRewriter is native, so a parse costs almost no JavaScript CPU time.
+ * Collects table cells, element text and attributes in a single pass of lol-html, the streaming parser
+ * behind Cloudflare's HTMLRewriter (here its WebAssembly build), so selectors behave as they did on Workers.
  *
  * Register what you need, then `await run(html)`; the returned arrays fill in during the run.
  */
 export class Extractor {
-  private readonly rewriter = new HTMLRewriter();
+  private readonly rewriter = new Handlers();
   private readonly finalizers: Array<() => void> = [];
 
   /** Every table matching `selector`, as rows of cell text (th and td, in document order). */
@@ -23,7 +24,7 @@ export class Extractor {
     const startCell = () => {
       tables.at(-1)?.at(-1)?.push('');
     };
-    const appendText = (chunk: Text) => {
+    const appendText = (chunk: TextChunk) => {
       const row = tables.at(-1)?.at(-1);
       if (row && row.length > 0) row[row.length - 1] += chunk.text;
     };
@@ -78,7 +79,28 @@ export class Extractor {
   }
 
   async run(html: string): Promise<void> {
-    await this.rewriter.transform(new Response(html)).arrayBuffer();
+    await this.rewriter.run(html);
     for (const finalize of this.finalizers) finalize();
+  }
+}
+
+/** Handlers registered up front, then applied to one document (a wasm rewriter is single-use). */
+class Handlers {
+  private readonly handlers: Array<[selector: string, handlers: ElementHandlers]> = [];
+
+  on(selector: string, handlers: ElementHandlers): this {
+    this.handlers.push([selector, handlers]);
+    return this;
+  }
+
+  async run(html: string): Promise<void> {
+    const rewriter = new HTMLRewriter(() => {});
+    try {
+      for (const [selector, handlers] of this.handlers) rewriter.on(selector, handlers);
+      await rewriter.write(new TextEncoder().encode(html));
+      await rewriter.end();
+    } finally {
+      rewriter.free();
+    }
   }
 }

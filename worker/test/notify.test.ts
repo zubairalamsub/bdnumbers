@@ -1,5 +1,5 @@
 import { dhakaDate } from '@bdnumbers/shared';
-import { env } from 'cloudflare:workers';
+import { env } from './env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runBatch } from '../src/cron';
 import { BUTTONDOWN_API } from '../src/digest';

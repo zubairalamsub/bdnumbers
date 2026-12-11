@@ -1,8 +1,8 @@
 # bdnumbers
 
 Daily numbers for Bangladesh (dollar rate, gold and silver, market prices, air quality and more) at
-**[bdrate.fyi](https://bdrate.fyi)**. Everything runs on Cloudflare's free tier: a Worker collects data
-and serves the API, D1 stores it, and Pages hosts the site. No servers and no paid services.
+**[bdrate.fyi](https://bdrate.fyi)**. A Node server on a small VM collects data and serves the API, PostgreSQL
+on the same VM stores it, and Cloudflare Pages hosts the site. Cloudflare's free plan fronts both.
 
 > **Status: all 5 stages built.** Bangladesh Bank and BAJUS (Stage 1); the Astro site with dashboard, dollar,
 > gold, silver, history and status pages (Stage 2); TCB market prices, DSE indices and weather (Stage 3, AQI left
@@ -11,25 +11,26 @@ and serves the API, D1 stores it, and Pages hosts the site. No servers and no pa
 
 ```
 /shared   TypeScript types, series catalog, date and number formatting (used by worker and site)
-/worker   Cloudflare Worker: sources, cron, Hono API, D1 migrations, tests
+/worker   API server (Node): sources, cron, Hono API, Postgres migrations, tests
+/deploy   Running it on the VM: systemd service, Cloudflare Tunnel, runbook (deploy/README.md)
 /site     Astro 7 + Tailwind 4 static site on Cloudflare Pages
 ```
 
 ## How it works
 
 ```
-cron ─▶ scheduled() ─▶ one invocation per source via the SELF service binding (own 10 ms CPU budget)
-                         └─ fetch → parse → validate → write to D1 → log in `runs`
-        after the batch: rebuild latest.json and status.json in KV, bump the cache version
+cron (in-process, UTC) ─▶ every source of the batch at once
+                         └─ fetch → parse → validate → write to Postgres → log in `runs`
+        after the batch: rebuild latest.json and status.json in the kv table, bump the cache version
                          daily batch that wrote anything → POST the Pages deploy hook
-GET /api/* ─▶ edge cache (keyed by cache version) ─▶ KV ─▶ D1
+GET /api/* ─▶ in-memory response cache (dropped when the version changes) ─▶ kv table ─▶ Postgres
 ```
 
 - **Crons:** `0 1,7 * * *` runs the daily and periodic sources (Bangladesh Bank, EBL, BAJUS, TCB, DSE, fuel, LPG, savings rates, holidays) at 07:00 and 13:00 Dhaka. `15 * * * *` runs weather every hour. Periodic sources change a few times a year, so they are checked daily but write only when a value or its details change.
 - **Failures are loud but contained.** A failing source is logged in `runs` with its error. It never stops the other sources. Its latest points are flagged `stale`, so the API keeps serving the last good value marked as stale. The next successful run clears the flag.
 - **Sanity checks:** every point must belong to a known series and have a real date and a value inside the series bounds. Gold and silver must also keep 22K > 21K > 18K > traditional. A violation fails the run instead of storing bad data.
 - **Writes are idempotent:** re-running a source writes nothing unless a value changed.
-- **"Purging" `/api/*`:** edge-cache keys include a version stored in KV. Each batch bumps it, which invalidates cached responses in every location without a zone-purge API token.
+- **"Purging" `/api/*`:** responses are cached in the server's memory under a version stored in the `kv` table. Each batch bumps it, which empties the cache. Responses also carry `cache-control: max-age=300` for browsers.
 
 ## Data sources
 
@@ -71,7 +72,7 @@ Every product page carries schema.org Product JSON-LD, so one parser reads them 
 - **"5G" in names:** a model is listed with and without it, so "5G"/"4G" splits a model only when shops sell both versions.
 - **Prices left out:** a price far below the model's others is dropped from the comparison. Apple Gadgets, for one, lists pre-order deposits as prices.
 - **Official or unofficial:** an offer is official or unofficial only when the shop says so. Otherwise it goes in the "unofficial/other" column; official and unofficial prices are never mixed.
-- **Crawl:** a queue in D1 (`phone_pages`). Every hour each shop gets a run in its own invocation, and each page is fetched and parsed in another, at most 45 per shop run.
+- **Crawl:** a queue in Postgres (`phone_pages`). Every hour each shop gets a run in its own invocation, and each page is fetched and parsed in another, at most 45 per shop run.
   - **Pace:** one page at a time with 1.5 s between pages, about 20 requests a minute. On 2026-10-25 a burst of about 90 a minute got a Cloudflare challenge from Sumash Tech.
   - **Blocks:** a run stops after 3 blocked answers (403/429) in a row.
   - **Overlap:** a shop's run waits if the previous one is still going. Listing pages and sitemaps are re-read daily, products in stock daily, out of stock every 2 days, and unpriced ones every 3. A page that 404s twice is dropped.
@@ -154,38 +155,11 @@ Types for every response are in [`shared/src/types.ts`](shared/src/types.ts).
 
 ## Setup
 
-You need **Node 22 or newer** (`.nvmrc` pins 24), a Cloudflare account with the `bdrate.fyi` zone, and `npx wrangler login`.
+The API runs on a VM: see **[deploy/README.md](deploy/README.md)** for PostgreSQL, the service, secrets, the
+Cloudflare Tunnel for `api.bdrate.fyi`, copying data from the old D1 database, and updates. The site is built by
+Cloudflare Pages:
 
-```bash
-npm ci
-cd worker
-```
-
-1. **Create D1 and KV**, then paste the printed IDs into `worker/wrangler.toml` (`database_id`, and `id` under `kv_namespaces`).
-   ```bash
-   npx wrangler d1 create bdnumbers
-   npx wrangler kv namespace create CACHE
-   ```
-2. **Apply migrations:**
-   ```bash
-   npx wrangler d1 migrations apply bdnumbers --remote
-   ```
-3. **Set secrets.** Generate tokens with `node -e "console.log(crypto.randomBytes(32).toString('base64url'))"`.
-   ```bash
-   npx wrangler secret put INGEST_TOKEN
-   npx wrangler secret put INTERNAL_TOKEN
-   ```
-   `PAGES_DEPLOY_HOOK` comes in step 8. The optional `ONESIGNAL_APP_ID`, `ONESIGNAL_KEY` and `BUTTONDOWN_API_KEY` are covered under *Notifications and ads*; the code skips anything unset.
-4. **Deploy.** This also attaches the `api.bdrate.fyi` custom domain.
-   ```bash
-   npx wrangler deploy
-   ```
-5. **Load data now** instead of waiting for the next cron:
-   ```bash
-   curl -X POST https://api.bdrate.fyi/internal/batch/daily -H "authorization: Bearer <INTERNAL_TOKEN>"
-   ```
-6. **Set up CI deploys.** In the GitHub repo, add the secrets `CLOUDFLARE_API_TOKEN` (create it from the "Edit Cloudflare Workers" template and add *D1: Edit*) and `CLOUDFLARE_ACCOUNT_ID`. After that, every push to `main` that touches `worker/` or `shared/` runs the tests, applies migrations and deploys. Without the secrets, the workflow skips the deploy with a warning.
-7. **Connect Pages.** In the dashboard, go to *Workers & Pages → Create → Pages → Connect to Git* and pick this repo. Use these settings:
+1. **Connect Pages.** In the dashboard, go to *Workers & Pages → Create → Pages → Connect to Git* and pick this repo. Use these settings:
 
    | Setting | Value |
    |---|---|
@@ -197,10 +171,7 @@ cd worker
    | Build watch paths, include | `site/*`, `shared/*`, `package-lock.json` (worker-only pushes then skip a build) |
 
    No environment variables are needed: Node comes from `.nvmrc`, and `API_BASE` defaults to `https://api.bdrate.fyi`. The optional ones (`ONESIGNAL_APP_ID`, `BUTTONDOWN_USERNAME`, `ADSENSE_CLIENT`, `ADSENSE_SLOT`, `CONTACT_EMAIL`) are covered under *Notifications and ads*. Then add `bdrate.fyi` under *Custom domains*.
-8. **Add the deploy hook.** Under *Settings → Builds → Deploy hooks*, add one for `main` and store its URL as a Worker secret. After that, every daily batch that writes new data rebuilds the site.
-   ```bash
-   npx wrangler secret put PAGES_DEPLOY_HOOK
-   ```
+2. **Add the deploy hook.** Under *Settings → Builds → Deploy hooks*, add one for `main` and set its URL as `PAGES_DEPLOY_HOOK` in the server's settings (`/etc/bdnumbers/api.env`). After that, every daily batch that writes new data rebuilds the site.
 
 ### TCB backfill
 
@@ -235,7 +206,7 @@ So charts aren't empty at launch, load history from CSVs. Name each file `<serie
 ```bash
 npm run seed -w worker -- ../data/seed               # writes worker/seed.sql
 npm run seed -w worker -- ../data/seed --per-gram    # if gold/silver files are per gram
-cd worker && npx wrangler d1 execute bdnumbers --remote --file=seed.sql
+psql -d bdnumbers -v ON_ERROR_STOP=1 -1 -f worker/seed.sql   # on the VM, as postgres or the app role
 ```
 
 The script accepts `YYYY-MM-DD`, `DD/MM/YYYY` and `DD-MM-YYYY` dates, plus quoted values with thousands separators or Bengali digits. It never overwrites existing points, and it writes nothing if any row fails validation. `data/seed/*.csv` is gitignored.
@@ -243,10 +214,10 @@ The script accepts `YYYY-MM-DD`, `DD/MM/YYYY` and `DD-MM-YYYY` dates, plus quote
 ## Development
 
 ```bash
-npm test                 # worker tests in workerd (real D1, KV, HTMLRewriter), then site tests (calculators, prayer times, SEO)
+npm test                 # worker tests on an in-memory Postgres (PGlite), then site tests (calculators, prayer times, SEO)
 npm run typecheck        # tsc for shared/worker, astro check for the site
-npm run dev -w worker    # wrangler dev --test-scheduled (copy worker/.dev.vars.example to .dev.vars)
-curl "http://localhost:8787/__scheduled?cron=0+1,7+*+*+*"   # trigger the daily batch locally
+npm run dev -w worker    # the server on a local Postgres (copy worker/.env.example to worker/.env)
+curl -X POST localhost:8787/internal/batch/daily -H "authorization: Bearer <INTERNAL_TOKEN>"   # run the daily batch
 npm run dev -w site      # Astro dev server; reads the live API (set API_BASE to point elsewhere)
 npm run build -w site    # what Pages runs: astro build, then the SEO check
 cd site && npx @lhci/cli@0.15.1 autorun   # Lighthouse CI locally (needs Chrome; set CHROME_PATH if it isn't found)
@@ -263,41 +234,32 @@ To add a source, create `worker/src/sources/<name>.ts` exporting a `Source` (`ke
 Everything here is on free plans. Report problems as described in [SECURITY.md](SECURITY.md).
 
 - **Site headers** ([`site/public/_headers`](site/public/_headers)): HSTS (1 year, subdomains), `nosniff`, a strict referrer policy, `Permissions-Policy` turning off camera, microphone, location, payment and device APIs, `COOP: same-origin-allow-popups`, and a CSP with `frame-ancestors 'self'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self' https://buttondown.com` and `upgrade-insecure-requests`. Script sources stay open because AdSense loads from many Google hosts and does not support allowlists; the site is static, renders upstream text escaped, and only inserts JSON (with `<` escaped) as raw HTML.
-- **API headers** ([`worker/src/index.ts`](worker/src/index.ts)): every response gets HSTS, `nosniff`, `noindex` and a referrer policy. Embeds may be framed anywhere but load and run nothing (`default-src 'none'`); `/manual` can't be framed and may only call its own origin. The Worker is served only on `api.bdrate.fyi` (`workers_dev` and preview URLs are off).
-- **Secrets** live only in Worker secrets, Pages variables, GitHub Actions secrets and the git-ignored `worker/.dev.vars`; none are in the repository or its history. Write endpoints need a bearer token compared in constant time, and `/api/ingest` is rate-limited.
+- **API headers** ([`worker/src/index.ts`](worker/src/index.ts)): every response gets HSTS, `nosniff`, `noindex` and a referrer policy. Embeds may be framed anywhere but load and run nothing (`default-src 'none'`); `/manual` can't be framed and may only call its own origin. The server listens only on the VM's loopback; `api.bdrate.fyi` reaches it through a Cloudflare Tunnel, and the VM opens no inbound port.
+- **Secrets** live only in the server's `/etc/bdnumbers/api.env` (root, mode 600), Pages variables, GitHub Actions secrets and the git-ignored `worker/.dev.vars` and `worker/.env`; none are in the repository or its history. Write endpoints need a bearer token compared in constant time, and `/api/ingest` is rate-limited.
 - **Repository:** Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) and CodeQL code scanning ([`codeql.yml`](.github/workflows/codeql.yml)); every workflow's `GITHUB_TOKEN` is read-only.
 - **`/.well-known/security.txt`** is generated on each build, so its `Expires` date stays a year ahead.
 - **Account-level steps** (Cloudflare dashboard, done by hand): DNSSEC, DMARC `p=reject` (the domain sends no mail), and two-factor authentication on the Cloudflare, GitHub and Google accounts.
 
 ## Operations
 
-- **Health:** `/api/status.json` shows each source's last run, error, 24 h failures and stale series. For live logs, run `npx wrangler tail` (observability is on).
+- **Health:** `/api/status.json` shows each source's last run, error, 24 h failures and stale series. For live logs, run `journalctl -u bdnumbers-api -f` on the VM.
 - **Wrong value from a source:** post an override, either through `/manual` with *Override* ticked or with `"override": true` to `/api/ingest`. The override wins for that series and date and shows `overridden: true`.
-- **A site changed its layout:** the run fails and the data goes stale. Save the new page as a fixture, update the parser and its test, and push; CI deploys it.
-- **Failure alerts:** after every batch the Worker emails the owner (from `alerts@bdrate.fyi` through Cloudflare Email Routing, free) when a source has failed twice in a row, and once more when it works again; an outage never sends more than those two emails. The recipient is the `ALERT_TO` Worker secret, a verified Email Routing destination, so the address stays out of this repository. Without it, alerts are off.
+- **A site changed its layout:** the run fails and the data goes stale. Save the new page as a fixture, update the parser and its test, push, and update the VM (deploy/README.md, *Updating*).
+- **Failure alerts:** the code can email the owner when a source has failed twice in a row, and once more when it works again (`worker/src/alerts.ts`), but the VM has no email sender yet, so alerts are off. Watch `/status` instead.
 - **Blocked from Cloudflare's network:** a source whose parser takes a page can be relayed: fetch the page anywhere else and `POST /api/ingest/html/<source>` with the `INGEST_TOKEN`. The Worker parses and validates it exactly as in a normal run and logs it as that source's run (trigger `relay`). BAJUS has shown Cloudflare's bot check to the Worker since 2026-10-23, so [`gold-relay.yml`](.github/workflows/gold-relay.yml) runs 20 minutes after each daily batch and, when the Worker's BAJUS fetch failed or fell back to the UNB mirror, fetches BAJUS from GitHub's network and relays it. It needs the `INGEST_TOKEN` repository secret. On 2026-10-25 BAJUS showed GitHub's network the bot check too, so for now the job only logs a warning and gold keeps coming from the UNB mirror (labelled as such); the relay starts working by itself if BAJUS lets either network through. For a source that can't be fetched as one page, post points to `/api/ingest` instead.
 - **A phone shop changed its site or blocks the crawl:** its `phones:<shop>` run fails on `/status`, with an alert email. Prices already crawled stay for 7 days, then drop out of the comparison. Fix the shop's entry in `worker/src/phones/shops.ts` (or the parser) against a newly saved page, or set `PHONE_CRAWL = "off"` to pause every shop. A phone whose name isn't recognised is skipped quietly: add its brand or series word to `PHONE_BRANDS` in `shared/src/catalog/phones.ts`.
 - **Savings rates changed:** when `/status` warns that the directorate links a new notice, transcribe its table into `SAVINGS_NOTICE` in `shared/src/catalog/periodic.ts` and push. Do the same for `site/src/lib/mfs-fees.ts` when an operator changes its charges.
 
 ## Free-tier limits
 
-Everything runs at $0. The Cloudflare account is on the **Workers Free** plan and the `bdrate.fyi` zone on the **Free** plan (both checked in the dashboard on 2026-10-22). Pages is on its free plan, and the repo is public, so GitHub Actions minutes are free. On the Free plan nothing can bill: a request over a limit fails instead. Failure degrades gracefully. The site is static HTML served by Pages (unmetered), so even if the Worker hit its daily request limit, every page would still load with the last built numbers; only the 5-minute live refresh would pause until midnight UTC.
+The API and database run on one small VM (about 1 GB of memory), so they have no request, row-read or storage quotas beyond the VM itself. This replaces the Cloudflare Worker and D1 (December 2026), whose free 5 million daily row reads ran out. The `bdrate.fyi` zone stays on Cloudflare's **Free** plan, Pages on its free plan, and the repo is public, so GitHub Actions minutes are free. Failure degrades gracefully: the site is static HTML served by Pages, so if the VM is down every page still loads with the last built numbers; only the 5-minute live refresh pauses.
 
 | Resource | Free limit | Estimated use (Stage 5) | If the limit is hit |
 |---|---|---|---|
-| Workers requests | 100,000/day | ~80/day for cron and fan-out (24 hourly + 2 daily batches), plus 1 per visible page view whose data is ≥5 min old (the live refresh, which asks only for the page's series) | Make the island poll less often or serve `latest.json` from Pages. Workers Paid is $5/mo for 10M requests. |
-| Workers CPU | 10 ms per invocation (HTTP and cron) | Each source runs in its own invocation; HTMLRewriter parsing is native | `runs` shows "exceeded CPU". Move that parser to a GitHub Actions job that posts to `/api/ingest`. |
-| Workers subrequests | 50 per invocation, calls through the SELF service binding included (D1 and KV calls don't count) | ≤3 per source; a phone shop run makes at most 45 page calls | Already spread across invocations |
-| Workers requests for the phone crawl | (same 100,000/day) | ~3,500/day: one invocation per page read, about once a day each for ~3,400 phone pages | Lower `PAGES_PER_RUN` in `worker/src/phones/crawl.ts`, or re-read products every other day |
-| Cron triggers | 5 per account | 2 | — |
-| D1 rows written | 100,000/day | ~2,500/day: 32 weather points an hour, ~120 TCB and 4 DSE points a day, each also updating indexes (the one-off TCB backfill was ~17,000) | Fewer weather cities or metrics, or fetch weather every 3 h |
-| D1 rows read | 5,000,000/day | ~1,000 per batch plus API cache misses | Cache misses are rare thanks to KV and the edge cache; lengthen `max-age` |
-| D1 storage | 500 MB per database, 5 GB per account | <50 MB/year | Prune old hourly points |
-| KV writes | 1,000/day | 3 per batch: ~80/day (24 hourly + 2 daily) | Rebuild KV only when a batch wrote something |
-| KV reads | 100,000/day | ≤2 per API request (cache version memoized per isolate) | Same as Workers requests |
+| VM memory and disk | ~1 GB memory, 45 GB disk | ~90 MB for the server; Postgres holds ~35 MB of data, <50 MB more a year | Prune old hourly points |
+| Cloudflare Tunnel | Free | One tunnel for `api.bdrate.fyi` | — |
 | Pages builds | 500/month | ≤2/day (only when the daily batch wrote data) ≈ 60/month, plus pushes | Rebuild once a day |
 | Pages files | 20,000 per deployment | ~820 files: 563 pages (390 per-series history pages, 128 district prayer times), 28 social cards, icons, feeds, scripts and fonts | Drop the English history pages |
-| Workers Logs | 200,000 events/day | a few hundred (one summary line per batch, errors) | Logs stop for the day; the `runs` table still records every run |
-| GitHub Actions | Unlimited minutes for public repos | test, deploy, Lighthouse CI (about 4 minutes a run) | — |
+| GitHub Actions | Unlimited minutes for public repos | test, Lighthouse CI (about 4 minutes a run) | — |
 | OneSignal (optional) | Web push: 10,000 subscribers per send, 6 data tags per subscriber | 5 tags; at most 10 sends a batch (5 topics × 2 languages), only on change | Past 10,000 subscribers to one topic, a send reaches only 10,000; split by tag or move to a paid plan |
 | Buttondown (optional) | 100 subscribers, at most one email a day to the list | 1 email a day, only on days something changed | Past 100 subscribers, Buttondown's paid plan |
