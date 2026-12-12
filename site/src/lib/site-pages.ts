@@ -56,6 +56,7 @@ export const INDEXABLE_PAGES: ReadonlyArray<{ path: string; lastmod: LastMod }> 
     )[c.slug] ?? null,
   })),
   { path: '/about', lastmod: null },
+  { path: '/contact', lastmod: null },
   { path: '/privacy', lastmod: { date: PRIVACY_UPDATED } },
 ];
 

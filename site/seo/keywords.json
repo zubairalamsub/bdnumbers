@@ -228,6 +228,11 @@
       "en": ["source of Bangladesh dollar rate and gold price", "BAJUS and Bangladesh Bank data"]
     }
   },
+  "/contact": {
+    "bn": "যোগাযোগ",
+    "en": "contact",
+    "longTail": { "bn": [], "en": [] }
+  },
   "/privacy": {
     "bn": "গোপনীয়তা নীতি",
     "en": "privacy policy",
