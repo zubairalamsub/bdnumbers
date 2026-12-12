@@ -1,5 +1,6 @@
 ---
 import { PHONE_SHOPS, defaultDigits, dhakaDate, formatDate, formatNumber, phoneShop, type Lang } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import Ago from '../components/Ago.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import Faq from '../components/Faq.astro';
@@ -236,6 +237,7 @@ const faqs: FaqItem[] = bn
     </ul>
   </section>
 
+  <AdSlot lang={lang} />
   <Faq lang={lang} faqs={faqs} />
 
   <Related

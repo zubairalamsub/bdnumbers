@@ -15,7 +15,7 @@ export const BUTTONDOWN_USERNAME = env('BUTTONDOWN_USERNAME');
 /**
  * Google AdSense publisher ID (ca-pub-…) and ad slot. The ID alone adds the site-ownership meta tag,
  * the ads.txt line and the ads section of /privacy (what AdSense review needs); with the slot as well,
- * each number page gets one lazily loaded ad.
+ * the home page, the mobile price page and each number page get one lazily loaded ad.
  */
 export const ADSENSE_CLIENT = env('ADSENSE_CLIENT');
 export const ADSENSE_SLOT = env('ADSENSE_SLOT');
