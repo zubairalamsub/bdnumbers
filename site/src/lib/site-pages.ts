@@ -23,7 +23,7 @@ type LastMod =
 const ALL_CATEGORIES = [...new Set(SERIES.map((s) => s.category))];
 
 /** When /privacy last changed; bump it whenever the policy text or the services it describes change. */
-export const PRIVACY_UPDATED = '2026-10-25';
+export const PRIVACY_UPDATED = '2026-12-12';
 
 export const INDEXABLE_PAGES: ReadonlyArray<{ path: string; lastmod: LastMod }> = [
   { path: '/', lastmod: { categories: ALL_CATEGORIES } },
