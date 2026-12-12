@@ -1,20 +1,24 @@
 ---
 import type { Lang } from '@bdnumbers/shared';
-import { ADSENSE_CLIENT, ADSENSE_SLOT } from '../config';
+import { ADSENSE_CLIENT, ADSENSE_SLOT, ADSTERRA_KEY, ADSTERRA_SRC } from '../config';
 
 interface Props {
   lang: Lang;
 }
 
-// One optional AdSense slot. Off unless ADSENSE_CLIENT and ADSENSE_SLOT are set at build time; when on,
-// Google's script loads only once the slot is about to scroll into view, so it never delays the page.
+// One optional ad slot. Off unless a network is configured at build time: AdSense (ADSENSE_CLIENT and
+// ADSENSE_SLOT) or, when AdSense is not, one 300×250 Adsterra banner (ADSTERRA_KEY and ADSTERRA_SRC).
+// Either network's script loads only once the slot is about to scroll into view, so it never delays the page.
 const { lang } = Astro.props;
+const label = lang === 'bn' ? 'বিজ্ঞাপন' : 'Advertisement';
+const adsense = Boolean(ADSENSE_CLIENT && ADSENSE_SLOT);
+const adsterra = !adsense && Boolean(ADSTERRA_KEY && ADSTERRA_SRC);
 ---
 
 {
-  ADSENSE_CLIENT && ADSENSE_SLOT && (
-    <aside class="mt-8" aria-label={lang === 'bn' ? 'বিজ্ঞাপন' : 'Advertisement'} data-ad-client={ADSENSE_CLIENT}>
-      <p class="mb-1 text-xs text-muted">{lang === 'bn' ? 'বিজ্ঞাপন' : 'Advertisement'}</p>
+  adsense && (
+    <aside class="mt-8" aria-label={label} data-ad-client={ADSENSE_CLIENT}>
+      <p class="mb-1 text-xs text-muted">{label}</p>
       <ins
         class="adsbygoogle block min-h-[100px]"
         data-ad-client={ADSENSE_CLIENT}
@@ -25,24 +29,57 @@ const { lang } = Astro.props;
     </aside>
   )
 }
+{
+  adsterra && (
+    <aside class="mt-8" aria-label={label} data-adsterra-key={ADSTERRA_KEY} data-adsterra-src={ADSTERRA_SRC}>
+      <p class="mb-1 text-xs text-muted">{label}</p>
+      {/* The banner's own size, reserved up front so nothing below it moves when the ad arrives. */}
+      <div class="h-[250px] w-[300px] max-w-full overflow-hidden" data-adsterra-frame />
+    </aside>
+  )
+}
 
 <script>
-  const slot = document.querySelector<HTMLElement>('[data-ad-client]');
-  if (slot) {
+  /** Run `load` once, when `slot` is within 400px of the viewport. */
+  function whenNear(slot: HTMLElement, load: () => void) {
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         observer.disconnect();
-        const script = document.createElement('script');
-        script.async = true;
-        script.crossOrigin = 'anonymous';
-        script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(slot.dataset.adClient!)}`;
-        document.head.append(script);
-        const w = window as unknown as { adsbygoogle?: unknown[] };
-        (w.adsbygoogle ??= []).push({});
+        load();
       },
       { rootMargin: '400px' },
     );
     observer.observe(slot);
+  }
+
+  const adsense = document.querySelector<HTMLElement>('[data-ad-client]');
+  if (adsense) {
+    whenNear(adsense, () => {
+      const script = document.createElement('script');
+      script.async = true;
+      script.crossOrigin = 'anonymous';
+      script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(adsense.dataset.adClient!)}`;
+      document.head.append(script);
+      const w = window as unknown as { adsbygoogle?: unknown[] };
+      (w.adsbygoogle ??= []).push({});
+    });
+  }
+
+  // Adsterra's banner code is two scripts: one sets the global `atOptions`, the next reads it and puts the
+  // ad's iframe where that script sits. They are added here, in that order, inside the frame, with the
+  // same attributes as in the code Adsterra gives (data-cfasync keeps Cloudflare from deferring it).
+  const adsterra = document.querySelector<HTMLElement>('[data-adsterra-key]');
+  const frame = adsterra?.querySelector<HTMLElement>('[data-adsterra-frame]');
+  if (adsterra && frame) {
+    whenNear(adsterra, () => {
+      const key = adsterra.dataset.adsterraKey!;
+      const options = document.createElement('script');
+      options.textContent = `atOptions = ${JSON.stringify({ key, format: 'iframe', height: 250, width: 300, params: {} })};`;
+      const invoke = document.createElement('script');
+      invoke.dataset.cfasync = 'false';
+      invoke.src = adsterra.dataset.adsterraSrc!;
+      frame.append(options, invoke);
+    });
   }
 </script>
