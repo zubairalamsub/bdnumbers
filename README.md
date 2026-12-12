@@ -30,7 +30,7 @@ GET /api/* ─▶ in-memory response cache (dropped when the version changes) �
 - **Failures are loud but contained.** A failing source is logged in `runs` with its error. It never stops the other sources. Its latest points are flagged `stale`, so the API keeps serving the last good value marked as stale. The next successful run clears the flag.
 - **Sanity checks:** every point must belong to a known series and have a real date and a value inside the series bounds. Gold and silver must also keep 22K > 21K > 18K > traditional. A violation fails the run instead of storing bad data.
 - **Writes are idempotent:** re-running a source writes nothing unless a value changed.
-- **"Purging" `/api/*`:** responses are cached in the server's memory under a version stored in the `kv` table. Each batch bumps it, which empties the cache. Responses also carry `cache-control: max-age=300` for browsers.
+- **"Purging" `/api/*`:** responses are cached in the server's memory under a version stored in the `kv` table. Each batch bumps it, which empties the cache. Responses also carry `cache-control: max-age=300`, which browsers and a Cloudflare cache rule on `api.bdrate.fyi/api/*` follow (site builds skip that cache; see deploy/README.md).
 
 ## Data sources
 
