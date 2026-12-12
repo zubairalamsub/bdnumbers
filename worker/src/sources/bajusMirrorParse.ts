@@ -25,11 +25,12 @@ export function effectiveDate(text: string, published: string): string {
 }
 
 /**
- * "22-carat gold", "gold of/under the traditional method", "traditional-method silver", or a bare
- * "21-carat" (its metal comes from earlier in the sentence, or it only marks where another karat starts).
+ * "22-carat gold", "silver of 21-carat", "gold of/under/made by the traditional method",
+ * "traditional-method silver", or a bare "21-carat" (its metal comes from earlier in the sentence, or it
+ * only marks where another karat starts).
  */
 const MENTION =
-  /\b(22|21|18)[- ]?(?:carat|karat)\b(?:\s+(gold|silver)\b)?|\b(gold|silver)\s+(?:of|under)\s+the\s+traditional\s+method\b|\btraditional(?:[- ]method)?\s+(gold|silver)\b/gi;
+  /\b(?<k1>22|21|18)[- ]?(?:carat|karat)\b(?:\s+(?<m1>gold|silver)\b)?|\b(?<m2>gold|silver)\s+of\s+(?<k2>22|21|18)[- ]?(?:carat|karat)\b|\b(?<m3>gold|silver)\s+(?:(?:made|produced)\s+)?(?:of|under|by|in)\s+the\s+traditional\s+method\b|\btraditional(?:[- ]method)?\s+(?<m4>gold|silver)\b/gi;
 const AMOUNT = /(?:Tk\.?|BDT)\s*(\d[\d,]*(?:\.\d+)?)/gi;
 /** Words before an amount that make it the size of a change, not a price: "by Tk 5,481", "down Tk 4,491". */
 const CHANGE_BEFORE = /\b(?:by|down|up|(?:hike|cut|increase|decrease|rise|fall|drop|reduction|total)\s+of)\s*$/i;
@@ -63,8 +64,8 @@ export function extractBhoriPrices(text: string): Record<Metal, Map<Karat, numbe
   const mentions = [...text.matchAll(MENTION)].map((m) => ({
     start: m.index,
     end: m.index + m[0].length,
-    metal: ((m[2] ?? m[3] ?? m[4])?.toLowerCase() ?? null) as Metal | null,
-    karat: (m[1] ? `${m[1]}k` : 'traditional') as Karat,
+    metal: ((m.groups!.m1 ?? m.groups!.m2 ?? m.groups!.m3 ?? m.groups!.m4)?.toLowerCase() ?? null) as Metal | null,
+    karat: (m.groups!.k1 || m.groups!.k2 ? `${m.groups!.k1 ?? m.groups!.k2}k` : 'traditional') as Karat,
   }));
   // A bare karat continues a list that named the metal earlier in the same sentence: "22-carat silver
   // sells at Tk 3,208 per bhori, 21-carat at Tk 3,091, …". Otherwise it only bounds the mention before it.
