@@ -18,6 +18,7 @@ import {
   type Holiday,
   type Lang,
 } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import CardHead from '../components/CardHead.astro';
 import ChangeText from '../components/ChangeText.astro';
 import Num from '../components/Num.astro';
@@ -310,6 +311,8 @@ const description =
       </section>
     )
   }
+
+  <AdSlot lang={lang} />
 
   {
     changed.length > 0 && (
