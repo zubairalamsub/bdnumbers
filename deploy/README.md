@@ -100,6 +100,12 @@ cached responses with one batch each (`POST /internal/batch/daily`, `POST /inter
    `sudo systemctl restart bdnumbers-api`.
 6. Check `https://api.bdrate.fyi/api/status.json` after the next `:15` and the next 01:00 or 07:00 UTC batch.
 
+**Edge cache:** a Cloudflare cache rule on the bdrate.fyi zone (*Caching → Cache Rules*, "API edge cache (not site
+builds)") makes `api.bdrate.fyi/api/*` cacheable at the edge, so visitors get answers from the nearest Cloudflare
+location (about 40 ms from Dhaka instead of about 330 ms from the VM). The edge follows the server's
+`cache-control: max-age=300`, so new numbers can take up to 5 minutes to show. Requests with the user agent
+`bdrate-site-build` skip it, so a site build right after a batch always reads fresh data.
+
 **Rollback:** delete the tunnel's DNS record, add `api.bdrate.fyi` back to the Worker as a custom domain, and
 restore its crons. D1 still has everything up to the cutover; copy anything newer back by hand if needed.
 
