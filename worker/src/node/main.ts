@@ -63,7 +63,28 @@ const env: Env = {
 
 const port = Number(process.env.PORT ?? 8787);
 const hostname = process.env.HOST ?? '127.0.0.1';
-const server = serve({ fetch: (req) => worker.fetch(req, env, ctx), port, hostname }, (info) =>
+/**
+ * One journal line per request: method, path, status, time and the visitor's country (from
+ * Cloudflare's header). No IP addresses, query strings or other headers: tokens travel in headers and stay out.
+ * ACCESS_LOG=off turns it off.
+ */
+const accessLog = process.env.ACCESS_LOG !== 'off';
+async function handle(req: Request): Promise<Response> {
+  if (!accessLog) return worker.fetch(req, env, ctx);
+  const start = performance.now();
+  const path = new URL(req.url).pathname;
+  try {
+    const res = await worker.fetch(req, env, ctx);
+    const ms = Math.round(performance.now() - start);
+    console.log(`${req.method} ${path} ${res.status} ${ms}ms ${req.headers.get('cf-ipcountry') ?? '-'}`);
+    return res;
+  } catch (err) {
+    console.log(`${req.method} ${path} 500 ${Math.round(performance.now() - start)}ms threw`);
+    throw err;
+  }
+}
+
+const server = serve({ fetch: handle, port, hostname }, (info) =>
   console.log(`bdnumbers API listening on http://${info.address}:${info.port}`),
 );
 
