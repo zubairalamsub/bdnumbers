@@ -1,0 +1,111 @@
+---
+import type { Lang } from '@bdnumbers/shared';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import { CONTACT_EMAIL, SITE_NAME } from '../config';
+import { STRINGS, localePath } from '../i18n';
+import Base from '../layouts/Base.astro';
+import { getLatest } from '../lib/data';
+
+interface Props {
+  lang: Lang;
+}
+
+// How to reach the site, what to put in a report of a wrong number, and what the site cannot help with.
+const { lang } = Astro.props;
+const bn = lang === 'bn';
+const s = STRINGS[lang];
+const latest = await getLatest();
+const path = '/contact';
+
+const title = bn ? `যোগাযোগ: ${SITE_NAME}` : `Contact ${SITE_NAME}`;
+const description = bn
+  ? `${SITE_NAME}-এর সঙ্গে ইমেইলে যোগাযোগ করুন: ভুল সংখ্যা জানানো, নতুন তথ্য বা ক্যালকুলেটরের পরামর্শ, তথ্য পুনর্ব্যবহার ও গোপনীয়তা নিয়ে প্রশ্ন।`
+  : `Email ${SITE_NAME} to report a wrong number, suggest a number or calculator to add, or ask about reusing the data or about privacy.`;
+---
+
+<Base lang={lang} path={path} title={title} description={description} generatedAt={latest.generated_at}>
+  <Breadcrumbs lang={lang} items={[{ label: s.nav.contact, path }]} />
+  <h1 class="text-2xl font-semibold sm:text-3xl">{s.nav.contact}</h1>
+
+  <div class="mt-4 max-w-3xl space-y-4 text-[0.9375rem] leading-relaxed">
+    <p>
+      {bn ? `${SITE_NAME}-এর সঙ্গে যোগাযোগের উপায় ইমেইল: ` : `The way to reach ${SITE_NAME} is by email: `}
+      <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>{bn ? '। বাংলা বা ইংরেজি, যেকোনো ভাষায় লিখতে পারেন।' : '. Write in Bengali or English.'}
+    </p>
+
+    <h2 class="pt-2 text-xl font-semibold">{bn ? 'ভুল সংখ্যা জানাতে' : 'Reporting a wrong number'}</h2>
+    <p>
+      {
+        bn
+          ? 'কোনো দাম বা রেট ভুল মনে হলে ইমেইলে এই তিনটি জিনিস লিখুন, তাহলে আমরা দ্রুত মিলিয়ে দেখতে পারব:'
+          : 'If a price or rate looks wrong, put these three things in your email so we can check it quickly:'
+      }
+    </p>
+    {
+      bn ? (
+        <ul class="list-disc space-y-1 ps-5">
+          <li>কোন পাতায় দেখেছেন (পাতার লিংক দিলে সবচেয়ে ভালো)।</li>
+          <li>সাইটে কোন সংখ্যা দেখাচ্ছে এবং সঠিক সংখ্যা কত হওয়া উচিত।</li>
+          <li>সঠিক সংখ্যাটি কোথায় পেয়েছেন: উৎসের লিংক, বিজ্ঞপ্তি বা তারিখ।</li>
+        </ul>
+      ) : (
+        <ul class="list-disc space-y-1 ps-5">
+          <li>The page you saw it on (a link to the page is best).</li>
+          <li>The number the site shows, and what it should be.</li>
+          <li>Where the right number comes from: a link to the source, a notice or a date.</li>
+        </ul>
+      )
+    }
+    <p>
+      {
+        bn
+          ? 'প্রতিটি সংখ্যা তার উৎস থেকে স্বয়ংক্রিয়ভাবে আসে, তাই কখনো উৎসের ওয়েবসাইট বন্ধ থাকলে সংখ্যা পুরোনো থেকে যেতে পারে। কোন উৎস এখন ঠিকমতো হালনাগাদ হচ্ছে তা দেখুন: '
+          : 'Every number is collected automatically from its source, so a number can fall behind when a source’s website is down. To see which sources are updating right now, open '
+      }
+      <a href={localePath(lang, '/status')}>{s.nav.status}</a>{bn ? '।' : '.'}
+    </p>
+
+    <h2 class="pt-2 text-xl font-semibold">{bn ? 'পরামর্শ ও অন্যান্য বিষয়' : 'Suggestions and other questions'}</h2>
+    {
+      bn ? (
+        <ul class="list-disc space-y-1 ps-5">
+          <li>নতুন কোনো সংখ্যা, উৎস, ক্যালকুলেটর বা গাইডের বিষয় যোগ করার পরামর্শ।</li>
+          <li>
+            এখানের সংখ্যা নিজের ওয়েবসাইট, অ্যাপ বা প্রতিবেদনে ব্যবহার করা নিয়ে প্রশ্ন। নিয়মগুলো <a href={`${localePath(lang, '/about')}#reuse`}>{s.nav.about}</a>{' '}
+            পাতায় আছে।
+          </li>
+          <li>
+            গোপনীয়তা নিয়ে প্রশ্ন। বিস্তারিত <a href={localePath(lang, '/privacy')}>{s.nav.privacy}</a> পাতায়।
+          </li>
+        </ul>
+      ) : (
+        <ul class="list-disc space-y-1 ps-5">
+          <li>A number, source, calculator or guide topic you would like added.</li>
+          <li>
+            Questions about using these numbers on your own website, in an app or in a report. The terms are on the{' '}
+            <a href={`${localePath(lang, '/about')}#reuse`}>{s.nav.about}</a> page.
+          </li>
+          <li>
+            Questions about privacy. The details are in the <a href={localePath(lang, '/privacy')}>{s.nav.privacy}</a>.
+          </li>
+        </ul>
+      )
+    }
+
+    <h2 class="pt-2 text-xl font-semibold">{bn ? 'যে বিষয়ে আমরা সাহায্য করতে পারি না' : 'What we cannot help with'}</h2>
+    {
+      bn ? (
+        <p>
+          {SITE_NAME} শুধু তথ্য দেখায়। আমরা সোনা, ডলার, মোবাইল ফোন বা অন্য কিছু কেনাবেচা করি না এবং কোনো দাম নির্ধারণ করি না। কেনাবেচা বা লেনদেনের
+          জন্য সংশ্লিষ্ট ব্যাংক, দোকান বা প্রতিষ্ঠানের সঙ্গে যোগাযোগ করুন। আমরা বিনিয়োগ বা আর্থিক পরামর্শও দিই না।
+        </p>
+      ) : (
+        <p>
+          {SITE_NAME} only shows information. We do not buy or sell gold, dollars, mobile phones or anything else, and we do not set any
+          price. For a purchase or a transaction, contact the bank, shop or organisation concerned. We do not give investment or financial
+          advice either.
+        </p>
+      )
+    }
+  </div>
+</Base>

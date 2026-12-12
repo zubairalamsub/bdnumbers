@@ -175,6 +175,10 @@ const description = bn
       {bn ? '।' : '.'}
     </p>
     <p>
+      {bn ? 'ভুল সংখ্যা জানাতে ইমেইলে কী লিখবেন, তা দেখুন: ' : 'What to put in a report of a wrong number: '}
+      <a href={localePath(lang, '/contact')}>{s.nav.contact}</a>{bn ? '।' : '.'}
+    </p>
+    <p>
       <a href={localePath(lang, '/privacy')}>{s.nav.privacy}</a>
     </p>
   </div>
