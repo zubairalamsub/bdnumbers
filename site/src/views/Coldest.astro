@@ -1,0 +1,188 @@
+---
+import { MET_CREDIT_URL, defaultDigits, dhakaDate, formatNumber, type Lang } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
+import Ago from '../components/Ago.astro';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import DateText from '../components/DateText.astro';
+import Faq from '../components/Faq.astro';
+import Related from '../components/Related.astro';
+import { STRINGS, localePath } from '../i18n';
+import Base from '../layouts/Base.astro';
+import { COLD_BANDS, CITY_TEMP_KEYS, headlineHtml, rankColdest, rowsHtml, type ColdBand } from '../lib/coldest';
+import { getDistrictWeather, getLatest } from '../lib/data';
+import { faqsFor, seriesVars } from '../lib/seo';
+
+interface Props {
+  lang: Lang;
+}
+
+// Every district ranked by MET Norway's forecast low for the next 24 hours, coldest first. The ranking
+// redraws in the browser (scripts/coldest.ts) once the build's data is older than REFRESH_MS.
+const { lang } = Astro.props;
+const bn = lang === 'bn';
+const s = STRINGS[lang];
+const digits = defaultDigits(lang);
+const [latest, districts] = await Promise.all([getLatest(), getDistrictWeather()]);
+const cityEntries = latest.series.filter((e) => CITY_TEMP_KEYS.includes(e.key));
+const coldest = rankColdest(cityEntries, districts);
+const low = coldest.lowest;
+const t = (v: number) => formatNumber(v, digits, 1, 1);
+const place = (r: { bn: string; en: string }) => (bn ? r.bn : r.en);
+const today = dhakaDate();
+const updatedAt = districts.generated_at || cityEntries[0]?.checked_at || null;
+// The older of the two snapshots: the browser refreshes once that one is out of date.
+const generated = [districts.generated_at, latest.generated_at].filter(Boolean).sort()[0] ?? '';
+
+const title = bn
+  ? [...(low ? [`আজকের সর্বনিম্ন তাপমাত্রা: ${low.bn} ${t(low.min24)}°সে`] : []), 'আজকের সর্বনিম্ন তাপমাত্রা: ৬৪ জেলা']
+  : [...(low ? [`Lowest temperature today: ${t(low.min24)}°C in ${low.en}`] : []), 'Lowest temperature today in 64 districts'];
+const description = bn
+  ? `${low ? `আগামী ২৪ ঘণ্টায় সবচেয়ে কম তাপমাত্রার পূর্বাভাস ${low.bn} জেলায়, ${t(low.min24)}°সে। ` : ''}৬৪ জেলার সর্বনিম্ন তাপমাত্রা, সবচেয়ে ঠান্ডা থেকে ক্রমানুসারে, শৈত্যপ্রবাহের মাত্রাসহ।`
+  : `${low ? `Coldest forecast for the next 24 hours: ${t(low.min24)}°C in ${low.en}. ` : ''}All 64 districts ranked by their low, coldest first, with BMD cold-wave bands.`;
+const path = '/lowest-temperature-today';
+
+const dhakaLow = cityEntries.find((e) => e.key === 'weather_dhaka_temp')?.meta?.min24;
+const faqs = faqsFor(
+  'coldest',
+  lang,
+  seriesVars(latest, lang, {
+    lowest_district: low ? place(low) : '—',
+    lowest_temp: low ? t(low.min24) : '—',
+    top_districts: coldest.top.map((r) => `${place(r)} (${t(r.min24)}°)`).join(', '),
+    dhaka_low:
+      typeof dhakaLow === 'number'
+        ? bn
+          ? `MET Norway-এর পূর্বাভাস অনুযায়ী আগামী ২৪ ঘণ্টায় ঢাকায় সর্বনিম্ন তাপমাত্রা ${t(dhakaLow)}°সে। সব জেলার তালিকা এই পাতায় আছে।`
+          : `MET Norway's forecast low for Dhaka over the next 24 hours is ${t(dhakaLow)}°C. Every district is listed on this page.`
+        : bn
+          ? 'ঢাকার পূর্বাভাস এই মুহূর্তে পাওয়া যাচ্ছে না; কিছুক্ষণ পরে আবার দেখুন।'
+          : "Dhaka's forecast is not available right now; check again shortly.",
+  }),
+);
+const bands: ColdBand[] = ['mild', 'moderate', 'severe', 'very-severe'];
+---
+
+<Base lang={lang} path={path} title={title} description={description} generatedAt={latest.generated_at}>
+  <Breadcrumbs
+    lang={lang}
+    items={[
+      { label: s.nav.weather, path: '/weather' },
+      { label: s.nav.coldest, path },
+    ]}
+  />
+  <h1 class="text-2xl font-semibold sm:text-3xl">
+    {bn ? 'আজকের সর্বনিম্ন তাপমাত্রা' : 'Lowest temperature today'}
+    <span class="block text-base font-normal text-ink-2 sm:text-lg" data-coldest-today><DateText date={today} lang={lang} /></span>
+  </h1>
+
+  <div data-coldest data-generated={generated}>
+    <section class="card mt-5 p-4 sm:p-5" data-coldest-headline hidden={!low} set:html={headlineHtml(coldest, lang, digits)} />
+
+    <h2 class="mb-2 mt-8 text-lg font-semibold">{bn ? 'সব জেলার সর্বনিম্ন তাপমাত্রা' : 'Lowest temperature in every district'}</h2>
+    <p class="mb-3 max-w-3xl text-[0.9375rem] text-ink-2">
+      {
+        bn
+          ? 'আগামী ২৪ ঘণ্টার সর্বনিম্ন ও সর্বোচ্চ তাপমাত্রার পূর্বাভাস এবং এই ঘণ্টার তাপমাত্রা, জেলা সদরে; সবচেয়ে ঠান্ডা জেলা আগে। ১০°সে বা তার কম হলে শৈত্যপ্রবাহের মাত্রা লেখা আছে।'
+          : "The forecast low and high for the next 24 hours and this hour's temperature at each district headquarters, coldest first. A low of 10°C or less is marked with its cold-wave band."
+      }
+    </p>
+    <div class="card overflow-x-auto">
+      <table class="data-table text-sm sm:text-[0.9375rem]">
+        <thead>
+          <tr>
+            <th scope="col">{bn ? 'ক্রম' : '#'}</th>
+            <th scope="col" class="text-left">{bn ? 'জেলা' : 'District'}</th>
+            <th scope="col" class="hidden text-left sm:table-cell">{bn ? 'বিভাগ' : 'Division'}</th>
+            <th scope="col">{bn ? 'সর্বনিম্ন (°সে)' : 'Low (°C)'}</th>
+            <th scope="col">{bn ? 'সর্বোচ্চ' : 'High'}</th>
+            <th scope="col">{bn ? 'এখন' : 'Now'}</th>
+          </tr>
+        </thead>
+        <tbody data-coldest-rows set:html={rowsHtml(coldest, lang, digits)} />
+      </table>
+      {
+        coldest.rows.length === 0 && (
+          <p class="px-4 py-3 text-[0.9375rem] text-ink-2" data-coldest-empty>
+            {bn ? 'পূর্বাভাস এই মুহূর্তে পাওয়া যাচ্ছে না; কিছুক্ষণ পরে আবার দেখুন।' : 'The forecast is not available right now; check again shortly.'}
+          </p>
+        )
+      }
+    </div>
+    <p class="mt-2 text-xs text-muted">
+      {bn ? 'MET Norway-এর পূর্বাভাস' : 'MET Norway forecast'} · {s.updated} <span data-coldest-updated><Ago at={updatedAt} lang={lang} /></span>
+    </p>
+  </div>
+
+  <section class="mt-8 max-w-3xl">
+    <h2 class="mb-2 text-lg font-semibold">{bn ? 'শৈত্যপ্রবাহ কখন বলা হয়' : 'What counts as a cold wave'}</h2>
+    <p class="text-[0.9375rem] text-ink-2">
+      {
+        bn
+          ? 'বাংলাদেশ আবহাওয়া অধিদপ্তর (BMD) কোনো এলাকার সর্বনিম্ন তাপমাত্রা ১০°সে বা তার নিচে নামলে শৈত্যপ্রবাহ বলে, মাত্রা অনুযায়ী চার ভাগে:'
+          : "The Bangladesh Meteorological Department (BMD) calls it a cold wave when an area's minimum temperature falls to 10°C or below, in four bands:"
+      }
+    </p>
+    <ul class="card mt-3 divide-y divide-grid">
+      {
+        bands.map((b) => (
+          <li class="flex flex-wrap justify-between gap-2 px-4 py-2 text-[0.9375rem]">
+            <span class="font-semibold text-warn-ink">{COLD_BANDS[b][lang]}</span>
+            <span class="text-ink-2">{COLD_BANDS[b].range[lang]}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="mt-8 max-w-3xl rounded-[14px] border border-hairline p-4 text-[0.9375rem]">
+    <h2 class="mb-1 font-semibold">{bn ? 'এগুলো পূর্বাভাস, মাপা তাপমাত্রা নয়' : 'These are forecasts, not measurements'}</h2>
+    <p class="text-ink-2">
+      {
+        bn ? (
+          <>
+            এই পাতার সর্বনিম্ন তাপমাত্রা MET Norway-এর আবহাওয়া মডেলের পূর্বাভাস: জেলা সদরে আগামী ২৪ ঘণ্টায় তাপমাত্রা কত নামতে পারে। সংবাদে যে
+            সর্বনিম্ন তাপমাত্রা বলা হয় তা{' '}
+            <a href="https://www.bmd.gov.bd/" rel="noopener" target="_blank">
+              বাংলাদেশ আবহাওয়া অধিদপ্তরের (BMD)
+            </a>{' '}
+            স্টেশনে মাপা, এবং দুইয়ের মধ্যে কয়েক ডিগ্রি পার্থক্য থাকতে পারে। সংবাদে প্রায়ই তেঁতুলিয়া বা শ্রীমঙ্গলের নাম আসে; এগুলো উপজেলা, জেলা সদর নয়, তাই এই তালিকায় সেগুলোর বদলে পঞ্চগড় ও মৌলভীবাজার আছে। শৈত্যপ্রবাহের সরকারি ঘোষণা ও সতর্কবার্তা অধিদপ্তরই দেয়।
+          </>
+        ) : (
+          <>
+            The lows on this page are forecasts from MET Norway's weather model: how far the temperature may fall at each district headquarters in
+            the next 24 hours. The minimum temperatures reported in the news are measured at the{' '}
+            <a href="https://www.bmd.gov.bd/" rel="noopener" target="_blank">
+              Bangladesh Meteorological Department's (BMD)
+            </a>{' '}
+            stations, and the two can differ by a few degrees. The news often names Tetulia or Srimangal: those are upazilas, not district headquarters, so this list has Panchagarh and Moulvibazar instead. Official cold-wave announcements and warnings come from BMD.
+          </>
+        )
+      }
+    </p>
+  </section>
+
+  <p class="mt-6 max-w-3xl text-sm text-ink-2">
+    {s.weather.credit} (<a href={MET_CREDIT_URL} rel="noopener" target="_blank">MET Norway</a>,
+    <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener" target="_blank">CC BY 4.0</a>).
+    {bn ? ' প্রতি ঘণ্টায় হালনাগাদ। ' : ' Updated every hour. '}
+    <a href={localePath(lang, '/weather')}>{bn ? 'আট বিভাগীয় শহরের আবহাওয়া ও মানচিত্র' : 'Weather and map for the eight division cities'}</a>
+  </p>
+
+  <AdSlot lang={lang} />
+  <Faq lang={lang} faqs={faqs} />
+
+  <Related
+    lang={lang}
+    links={[
+      { label: s.nav.weather, path: '/weather' },
+      { label: s.nav.prayer, path: '/prayer-times' },
+    ]}
+  />
+</Base>
+
+<script>
+  import { setupColdest } from '../scripts/coldest';
+
+  const root = document.querySelector<HTMLElement>('[data-coldest]');
+  if (root) setupColdest(root);
+</script>
