@@ -1,5 +1,6 @@
 import type {
   ChangesResponse,
+  DistrictWeatherResponse,
   LatestEntry,
   LatestResponse,
   PhoneHistoryResponse,
@@ -56,6 +57,9 @@ export const getLatest = () => getJson<LatestResponse>('/api/latest.json');
 export const getPhones = () => getOptionalJson<PhonesResponse>('/api/phones.json', { generated_at: '', models: [] });
 export const getPhoneHistory = () =>
   getOptionalJson<PhoneHistoryResponse>('/api/phones/history.json', { generated_at: '', daily: {}, changes: {} });
+// The 56 non-division districts' weather (one hourly snapshot); before the first run there is none.
+export const getDistrictWeather = () =>
+  getOptionalJson<DistrictWeatherResponse>('/api/weather/districts.json', { generated_at: '', districts: {} });
 export const getStatus = () => getJson<StatusResponse>('/api/status.json');
 export const getChanges = () => getJson<ChangesResponse>('/api/changes.json');
 export const getHistory = (key: string) => getJson<SeriesHistory>(`/api/series/${key}.json`);

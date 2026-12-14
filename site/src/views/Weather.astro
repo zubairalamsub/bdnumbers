@@ -17,7 +17,7 @@ import Num from '../components/Num.astro';
 import PageSeo from '../components/PageSeo.astro';
 import Related from '../components/Related.astro';
 import WeatherMap from '../components/WeatherMap.astro';
-import { STRINGS } from '../i18n';
+import { STRINGS, localePath } from '../i18n';
 import Base from '../layouts/Base.astro';
 import { getHistory, getLatest } from '../lib/data';
 
@@ -57,6 +57,12 @@ const path = '/weather';
   <h1 class="text-2xl font-semibold sm:text-3xl">{w.title}</h1>
 
   <WeatherMap lang={lang} cities={cities} />
+
+  <p class="mt-4 text-[0.9375rem]">
+    <a href={localePath(lang, '/lowest-temperature-today')}>
+      {lang === 'bn' ? '৬৪ জেলার সর্বনিম্ন তাপমাত্রা, সবচেয়ে ঠান্ডা জেলা আগে' : 'Lowest temperature in all 64 districts, coldest first'} →
+    </a>
+  </p>
 
   <h2 class="mb-3 mt-8 text-lg font-semibold">{lang === 'bn' ? 'বিভাগীয় শহরের আবহাওয়া' : 'Weather in each division city'}</h2>
   <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -160,6 +166,7 @@ const path = '/weather';
   <Related
     lang={lang}
     links={[
+      { label: s.nav.coldest, path: '/lowest-temperature-today' },
       { label: s.nav.market, path: '/market-price-today' },
       { label: s.nav.dollar, path: '/dollar-rate-today' },
     ]}

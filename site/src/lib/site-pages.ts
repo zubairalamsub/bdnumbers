@@ -36,6 +36,7 @@ export const INDEXABLE_PAGES: ReadonlyArray<{ path: string; lastmod: LastMod }> 
   { path: PHONES_PATH, lastmod: { phones: true } },
   { path: '/share-market-today', lastmod: { categories: ['stock'] } },
   { path: '/weather', lastmod: { categories: ['weather'] } },
+  { path: '/lowest-temperature-today', lastmod: { categories: ['weather'] } },
   { path: '/fuel-price', lastmod: { categories: ['fuel'] } },
   { path: '/lpg-price', lastmod: { categories: ['lpg'] } },
   { path: '/savings-rates', lastmod: { categories: ['savings'] } },
