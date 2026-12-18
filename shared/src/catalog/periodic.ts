@@ -60,6 +60,75 @@ export interface Holiday {
   type: 'public' | 'observance';
 }
 
+/** A holiday from the government's own list: a general holiday, or one given by executive order. */
+export interface OfficialHoliday extends Holiday {
+  kind: 'general' | 'executive';
+  /** The date depends on the moon and can move by a day. */
+  moon: boolean;
+}
+
+export interface OfficialHolidayList {
+  /** When the cabinet approved the list. */
+  approved: string;
+  /** Where it was reported; the gazette itself is the Ministry of Public Administration's notice. */
+  sourceUrl: string;
+  holidays: OfficialHoliday[];
+}
+
+const h = (date: string, name: string, name_bn: string, kind: OfficialHoliday['kind'], moon = false): OfficialHoliday => ({
+  date,
+  name,
+  name_bn,
+  type: 'public',
+  kind,
+  moon,
+});
+
+/**
+ * The government's holiday lists, which replace Google's calendar for their year: Google's list for a year
+ * ahead is incomplete (it had no Shab-e-Barat, Shab-e-Qadr, Buddha Purnima, Janmashtami or Durga Puja for
+ * 2027). Transcribed from news reports of the gazette, checked against each other: Prothom Alo (5 Nov 2026),
+ * BD Public News and BDWebGuide agree on every date and category. Optional holidays are left out.
+ */
+export const OFFICIAL_HOLIDAYS: Record<string, OfficialHolidayList> = {
+  // 29 holidays: 15 general and 14 by executive order; 20 May has two (an Eid day and Buddha Purnima).
+  '2027': {
+    approved: '2026-11-02',
+    sourceUrl: 'https://en.prothomalo.com/bangladesh/dv8n7bn17x',
+    holidays: [
+      h('2027-01-24', 'Shab-e-Barat', 'শবে বরাত', 'executive', true),
+      h('2027-02-21', "Shaheed Day and International Mother Language Day", 'শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস', 'general'),
+      h('2027-03-05', 'Jumatul Bidah', 'জুমাতুল বিদা', 'general'),
+      h('2027-03-07', 'Shab-e-Qadr', 'শবে কদর', 'executive', true),
+      h('2027-03-08', 'Eid ul-Fitr holiday', 'ঈদুল ফিতরের ছুটি', 'executive', true),
+      h('2027-03-09', 'Eid ul-Fitr holiday', 'ঈদুল ফিতরের ছুটি', 'executive', true),
+      h('2027-03-10', 'Eid ul-Fitr', 'ঈদুল ফিতর', 'general', true),
+      h('2027-03-11', 'Eid ul-Fitr holiday', 'ঈদুল ফিতরের ছুটি', 'executive', true),
+      h('2027-03-12', 'Eid ul-Fitr holiday', 'ঈদুল ফিতরের ছুটি', 'executive', true),
+      h('2027-03-26', 'Independence and National Day', 'স্বাধীনতা ও জাতীয় দিবস', 'general'),
+      h('2027-04-13', 'Chaitra Sankranti (Rangamati, Khagrachhari and Bandarban only)', 'চৈত্রসংক্রান্তি (শুধু রাঙামাটি, খাগড়াছড়ি ও বান্দরবান)', 'general'),
+      h('2027-04-14', 'Bengali New Year', 'বাংলা নববর্ষ', 'executive'),
+      h('2027-05-01', 'May Day', 'মে দিবস', 'general'),
+      h('2027-05-15', 'Eid al-Adha holiday', 'ঈদুল আজহার ছুটি', 'executive', true),
+      h('2027-05-16', 'Eid al-Adha holiday', 'ঈদুল আজহার ছুটি', 'executive', true),
+      h('2027-05-17', 'Eid al-Adha', 'ঈদুল আজহা', 'general', true),
+      h('2027-05-18', 'Eid al-Adha holiday', 'ঈদুল আজহার ছুটি', 'executive', true),
+      h('2027-05-19', 'Eid al-Adha holiday', 'ঈদুল আজহার ছুটি', 'executive', true),
+      h('2027-05-20', 'Eid al-Adha holiday', 'ঈদুল আজহার ছুটি', 'executive', true),
+      h('2027-05-20', 'Buddha Purnima', 'বুদ্ধপূর্ণিমা', 'general', true),
+      h('2027-06-16', 'Ashura', 'আশুরা', 'executive', true),
+      h('2027-08-05', 'July Mass Uprising Day', 'জুলাই গণঅভ্যুত্থান দিবস', 'general'),
+      h('2027-08-15', 'Eid e-Milad-un Nabi', 'ঈদে মিলাদুন্নবী (সা.)', 'general', true),
+      h('2027-08-25', 'Janmashtami', 'জন্মাষ্টমী', 'general'),
+      h('2027-10-09', 'Durga Puja (Mahanabami)', 'দুর্গাপূজা (মহানবমী)', 'executive'),
+      h('2027-10-10', 'Durga Puja (Bijoya Dashami)', 'দুর্গাপূজা (বিজয়া দশমী)', 'general'),
+      h('2027-11-07', 'National Revolution and Solidarity Day', 'জাতীয় বিপ্লব ও সংহতি দিবস', 'general'),
+      h('2027-12-16', 'Victory Day', 'বিজয় দিবস', 'general'),
+      h('2027-12-25', 'Christmas Day', 'বড়দিন', 'general'),
+    ],
+  },
+};
+
 export interface SavingsScheme {
   id: string;
   bn: string;

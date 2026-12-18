@@ -1,11 +1,12 @@
 ---
-import { defaultDigits, dhakaDate, formatDate, formatNumber, toBengaliDigits, type Holiday, type Lang } from '@bdnumbers/shared';
+import { OFFICIAL_HOLIDAYS, defaultDigits, dhakaDate, formatDate, formatNumber, toBengaliDigits, type Lang } from '@bdnumbers/shared';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import PageSeo from '../components/PageSeo.astro';
 import Related from '../components/Related.astro';
 import { STRINGS } from '../i18n';
 import Base from '../layouts/Base.astro';
 import { getLatest } from '../lib/data';
+import { holidaysFrom, listYear, onWeekend, type ListedHoliday } from '../lib/holidays';
 
 interface Props {
   lang: Lang;
@@ -16,15 +17,37 @@ const s = STRINGS[lang];
 const digits = defaultDigits(lang);
 const latest = await getLatest();
 const entry = latest.series.find((e) => e.key === 'holidays_public');
-const holidays = ((entry?.meta?.holidays as Holiday[] | undefined) ?? []).filter((h) => h.type === 'public');
+const all = holidaysFrom(latest);
 const today = dhakaDate();
-const next = holidays.find((h) => h.date >= today);
-const year = digits === 'beng' ? toBengaliDigits(today.slice(0, 4)) : today.slice(0, 4);
-const name = (h: Holiday) => (lang === 'bn' ? (h.name_bn ?? h.name) : h.name);
+const next = all.find((h) => h.date >= today);
+// The year the page is about (next year from December), with what is left of this one before it.
+const yearKey = listYear(today, all);
+const holidays = all.filter((h) => h.date >= today || h.date.slice(0, 4) >= yearKey);
+const inYear = all.filter((h) => h.date.startsWith(yearKey));
+const official = OFFICIAL_HOLIDAYS[yearKey];
+const n = (v: number) => formatNumber(v, digits, 0);
+const year = digits === 'beng' ? toBengaliDigits(yearKey) : yearKey;
+const name = (h: ListedHoliday) => (lang === 'bn' ? (h.name_bn ?? h.name) : h.name);
+const counts = official && {
+  total: inYear.length,
+  general: inYear.filter((h) => h.kind === 'general').length,
+  executive: inYear.filter((h) => h.kind === 'executive').length,
+  weekend: inYear.filter((h) => onWeekend(h.date)).length,
+};
+const summary = counts
+  ? lang === 'bn'
+    ? `${year} সালে মোট ${n(counts.total)}টি সরকারি ছুটি: ${n(counts.general)}টি সাধারণ ছুটি ও ${n(counts.executive)}টি নির্বাহী আদেশে। এর ${n(counts.weekend)}টি পড়েছে শুক্র বা শনিবারে।`
+    : `${counts.total} public holidays in ${yearKey}: ${counts.general} general holidays and ${counts.executive} by executive order. ${counts.weekend} of them fall on a Friday or Saturday.`
+  : null;
+const tags = (h: ListedHoliday) =>
+  [
+    h.kind && (lang === 'bn' ? (h.kind === 'general' ? 'সাধারণ ছুটি' : 'নির্বাহী আদেশে') : h.kind === 'general' ? 'General' : 'Executive order'),
+    h.moon && (lang === 'bn' ? 'চাঁদ দেখা সাপেক্ষে' : 'Subject to the moon'),
+  ].filter(Boolean) as string[];
 const weekday = (date: string) =>
   new Intl.DateTimeFormat(lang, { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
 
-const byMonth = new Map<string, Holiday[]>();
+const byMonth = new Map<string, ListedHoliday[]>();
 for (const h of holidays) byMonth.set(h.date.slice(0, 7), [...(byMonth.get(h.date.slice(0, 7)) ?? []), h]);
 const monthLabel = (ym: string) =>
   new Intl.DateTimeFormat(`${lang}-u-nu-${digits}`, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${ym}-01T00:00:00Z`));
@@ -35,14 +58,15 @@ const title =
     : [...(next ? [`Bangladesh public holidays ${year}: next is ${name(next)}`] : []), `Bangladesh public holidays ${year}`];
 const description =
   lang === 'bn'
-    ? `${year} ও পরের বছরের সরকারি ছুটির তারিখ ও বার${next ? `; পরের ছুটি ${name(next)}, ${formatDate(next.date, lang, digits)}` : ''}।`
-    : `Public holiday dates in Bangladesh for ${year} and next year${next ? `; the next is ${name(next)} on ${formatDate(next.date, lang, digits)}` : ''}.`;
+    ? `${year} সালের সরকারি ছুটির তারিখ ও বার${counts ? `, মোট ${n(counts.total)}টি` : ''}${next ? `; পরের ছুটি ${name(next)}, ${formatDate(next.date, lang, digits)}` : ''}।`
+    : `Bangladesh public holidays in ${yearKey}${counts ? `, all ${counts.total}` : ''}, with dates and weekdays${next ? `; the next is ${name(next)} on ${formatDate(next.date, lang, digits)}` : ''}.`;
 const path = '/holidays';
 ---
 
 <Base lang={lang} path={path} title={title} description={description} generatedAt={latest.generated_at}>
   <Breadcrumbs lang={lang} items={[{ label: s.nav.holidays, path }]} />
-  <h1 class="text-2xl font-semibold sm:text-3xl">{lang === 'bn' ? 'সরকারি ছুটির তালিকা' : 'Public holidays'}</h1>
+  <h1 class="text-2xl font-semibold sm:text-3xl">{lang === 'bn' ? `সরকারি ছুটির তালিকা ${year}` : `Public holidays ${yearKey}`}</h1>
+  {summary && <p class="mt-2 max-w-3xl text-ink-2">{summary}</p>}
 
   {
     next && (
@@ -62,8 +86,11 @@ const path = '/holidays';
         <h2 class="mb-2 text-lg font-semibold">{monthLabel(ym)}</h2>
         <ul class="card divide-y divide-grid">
           {list.map((h) => (
-            <li class="flex flex-wrap justify-between gap-2 px-4 py-2 text-[0.9375rem]" data-day={h.date}>
-              <span>{name(h)}</span>
+            <li class="flex flex-wrap justify-between gap-x-2 gap-y-0.5 px-4 py-2 text-[0.9375rem]" data-day={h.date}>
+              <span>
+                {name(h)}
+                {tags(h).length > 0 && <span class="block text-xs text-muted">{tags(h).join(' · ')}</span>}
+              </span>
               <span class="text-ink-2">
                 {formatDate(h.date, lang, digits)}, {weekday(h.date)}
               </span>
@@ -77,8 +104,18 @@ const path = '/holidays';
   <p class="mt-6 max-w-3xl text-sm text-ink-2">
     {
       lang === 'bn'
-        ? 'তালিকাটি গুগলের বাংলাদেশ ছুটির ক্যালেন্ডার থেকে নেওয়া এবং প্রতিদিন হালনাগাদ হয়। চাঁদ দেখার ওপর নির্ভরশীল ছুটির তারিখ বদলাতে পারে; সরকারি প্রজ্ঞাপনই চূড়ান্ত।'
-        : "The list comes from Google's Bangladesh holiday calendar and is refreshed daily. Holidays that depend on the moon can move; the government's notice is final."
+        ? `${official ? `${year} সালের তালিকা জনপ্রশাসন মন্ত্রণালয়ের প্রজ্ঞাপন অনুযায়ী (মন্ত্রিসভার অনুমোদন ${formatDate(official.approved, lang, digits)}); ঐচ্ছিক ছুটি এতে নেই। অন্য বছরের তালিকা গুগলের বাংলাদেশ ছুটির ক্যালেন্ডার থেকে, প্রতিদিন হালনাগাদ। ` : 'তালিকাটি গুগলের বাংলাদেশ ছুটির ক্যালেন্ডার থেকে নেওয়া এবং প্রতিদিন হালনাগাদ হয়। '}চাঁদ দেখার ওপর নির্ভরশীল ছুটির তারিখ বদলাতে পারে; সরকারি প্রজ্ঞাপনই চূড়ান্ত।`
+        : `${official ? `The ${yearKey} list follows the Ministry of Public Administration's gazette notice (approved by the cabinet on ${formatDate(official.approved, lang, digits)}); optional holidays are not included. Other years come from Google's Bangladesh holiday calendar, refreshed daily. ` : "The list comes from Google's Bangladesh holiday calendar and is refreshed daily. "}Holidays that depend on the moon can move; the government's notice is final.`
+    }
+    {
+      official && (
+        <>
+          {' '}
+          <a href={official.sourceUrl} rel="noopener" target="_blank">
+            {lang === 'bn' ? 'প্রথম আলোর প্রতিবেদন' : "Prothom Alo's report"}
+          </a>
+        </>
+      )
     }
   </p>
 
@@ -93,7 +130,19 @@ const path = '/holidays';
         entries={[entry]}
         vars={{
           year,
-          holiday_count: formatNumber(holidays.filter((h) => h.date.startsWith(today.slice(0, 4))).length, digits, 0),
+          holiday_count: n(inYear.length),
+          holiday_breakdown: counts
+            ? lang === 'bn'
+              ? ` এর ${n(counts.general)}টি সাধারণ ছুটি ও ${n(counts.executive)}টি নির্বাহী আদেশে।`
+              : ` ${counts.general} are general holidays and ${counts.executive} are by executive order.`
+            : '',
+          holiday_source: official
+            ? lang === 'bn'
+              ? `${year} সালের তালিকা জনপ্রশাসন মন্ত্রণালয়ের প্রজ্ঞাপন থেকে; অন্য বছরের তালিকা গুগলের বাংলাদেশ ছুটির ক্যালেন্ডার থেকে।`
+              : `The ${yearKey} list is from the Ministry of Public Administration's gazette notice; other years come from Google's calendar of Bangladesh holidays.`
+            : lang === 'bn'
+              ? 'গুগলের বাংলাদেশ ছুটির ক্যালেন্ডার থেকে।'
+              : "From Google's calendar of Bangladesh holidays.",
           next_holiday: next
             ? lang === 'bn'
               ? `পরের সরকারি ছুটি ${name(next)}, ${formatDate(next.date, lang, digits)} (${weekday(next.date)})।`

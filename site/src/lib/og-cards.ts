@@ -9,7 +9,6 @@ import {
   formatSeriesValue,
   weatherCondition,
   type DistrictWeatherResponse,
-  type Holiday,
   type Lang,
   type LatestResponse,
   type SavingsNotice,
@@ -17,6 +16,7 @@ import {
 import { STRINGS } from '../i18n';
 import { CITY_TEMP_KEYS, rankColdest } from './coldest';
 import { CURRENCY_PAGES } from './currencies';
+import { holidaysFrom } from './holidays';
 import { formatPointDate } from './view';
 import type { OgCard } from './og';
 
@@ -194,8 +194,7 @@ export function ogCard(name: OgCardName, lang: Lang, latest: LatestResponse, dis
       };
     }
     case 'holidays': {
-      const holidays = (e('holidays_public')?.meta?.holidays as Holiday[] | undefined) ?? [];
-      const next = holidays.find((h) => h.type === 'public' && h.date >= dhakaDate());
+      const next = holidaysFrom(latest).find((h) => h.date >= dhakaDate());
       return {
         title: bn ? 'পরের সরকারি ছুটি' : 'Next public holiday',
         value: next ? (bn ? (next.name_bn ?? next.name) : next.name) : '—',
