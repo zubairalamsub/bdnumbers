@@ -52,9 +52,14 @@ app.onError((err, c) => {
   return c.json({ error: 'internal error' }, 500);
 });
 
+/** A scheduled run: which cron expression fired. */
+export interface ScheduledRun {
+  cron: string;
+}
+
 export default {
   fetch: app.fetch,
-  async scheduled(controller, env) {
+  async scheduled(controller: ScheduledRun, env: Env): Promise<void> {
     const batch = batchForCron(controller.cron);
     if (!batch) {
       console.error(`no batch configured for cron "${controller.cron}"`);
@@ -62,4 +67,4 @@ export default {
     }
     await runBatch(env, batch, `cron:${controller.cron}`);
   },
-} satisfies ExportedHandler<Env>;
+};

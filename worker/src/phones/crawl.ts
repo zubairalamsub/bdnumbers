@@ -9,6 +9,7 @@ import type { Env } from '../env';
 import { ParseError, errorMessage } from '../lib/errors';
 import { fetchText, httpStatusOf } from '../lib/http';
 import type { RunResult } from '../run';
+import type { Stmt } from '../storage/types';
 import { listingLinks, productData, productOutcome, sitemapLinks, type PhoneOfferData, type ProductData } from './parse';
 import { SHOP_CRAWLS, listingPage, seedUrl, shopCrawl, type ShopCrawl } from './shops';
 
@@ -83,7 +84,7 @@ export function pageInvokerFor(env: Env): PageInvoker {
         body: JSON.stringify({ shop, url, kind }),
       });
       if (!res.ok) return { status: 'error', detail: `page invocation returned HTTP ${res.status}` };
-      return await res.json<PageResult>();
+      return (await res.json()) as PageResult;
     } catch (err) {
       return { status: 'error', detail: `page invocation failed: ${errorMessage(err)}` };
     }
@@ -161,7 +162,8 @@ async function crawl(env: Env, shop: ShopCrawl, invoke: PageInvoker, now: number
   const seed = seedUrl(shop);
   const [, discovery, products, listings] = await env.DB.batch([
     env.DB.prepare(
-      `INSERT OR IGNORE INTO phone_pages (url, shop, kind, next_check, found_at) VALUES (?1, ?2, ?3, ?4, ?4)`,
+      `INSERT INTO phone_pages (url, shop, kind, next_check, found_at) VALUES (?1, ?2, ?3, ?4, ?4)
+       ON CONFLICT (url) DO NOTHING`,
     ).bind(seed, shop.id, shop.discovery.type, iso(now)),
     env.DB.prepare(
       `SELECT url, kind, fails FROM phone_pages WHERE shop = ?1 AND kind != 'product' AND next_check <= ?2
@@ -218,8 +220,8 @@ async function save(env: Env, shop: ShopCrawl, checked: readonly Checked[], now:
   const today = dhakaDate(new Date(now));
   const productUrls = checked.filter((c) => c.page.kind === 'product').map((c) => c.page.url);
   const { results: stored } = await db
-    .prepare('SELECT url, price, stock, removed FROM phone_offers WHERE url IN (SELECT value FROM json_each(?1))')
-    .bind(JSON.stringify(productUrls))
+    .prepare('SELECT url, price, stock, removed FROM phone_offers WHERE url = ANY(?1::text[])')
+    .bind(productUrls)
     .all<StoredOffer>();
   const before = new Map(stored.map((o) => [o.url, o]));
 
@@ -230,8 +232,9 @@ async function save(env: Env, shop: ShopCrawl, checked: readonly Checked[], now:
        checked_at = excluded.checked_at, fails = excluded.fails, error = excluded.error`,
   );
   const linksStmt = db.prepare(
-    `INSERT OR IGNORE INTO phone_pages (url, shop, kind, next_check, found_at)
-     SELECT value, ?2, 'product', ?3, ?3 FROM json_each(?1)`,
+    `INSERT INTO phone_pages (url, shop, kind, next_check, found_at)
+     SELECT url, ?2, 'product', ?3, ?3 FROM unnest(?1::text[]) AS links(url)
+     ON CONFLICT (url) DO NOTHING`,
   );
   const offerStmt = db.prepare(
     `INSERT INTO phone_offers (url, shop, name, model_key, network, brand, display, variant, kind, price, high_price,
@@ -240,8 +243,8 @@ async function save(env: Env, shop: ShopCrawl, checked: readonly Checked[], now:
      ON CONFLICT (url) DO UPDATE SET name = excluded.name, model_key = excluded.model_key, network = excluded.network,
        brand = excluded.brand, display = excluded.display, variant = excluded.variant, kind = excluded.kind,
        price = excluded.price, high_price = excluded.high_price, stock = excluded.stock, seen_at = excluded.seen_at,
-       changed_at = CASE WHEN phone_offers.price IS NOT excluded.price OR phone_offers.stock IS NOT excluded.stock
-         OR phone_offers.removed THEN excluded.changed_at ELSE phone_offers.changed_at END,
+       changed_at = CASE WHEN phone_offers.price IS DISTINCT FROM excluded.price OR phone_offers.stock IS DISTINCT FROM excluded.stock
+         OR phone_offers.removed <> 0 THEN excluded.changed_at ELSE phone_offers.changed_at END,
        removed = 0`,
   );
   const logStmt = db.prepare(
@@ -257,7 +260,7 @@ async function save(env: Env, shop: ShopCrawl, checked: readonly Checked[], now:
      ON CONFLICT (url, date) DO UPDATE SET price = excluded.price, stock = excluded.stock`,
   );
 
-  const statements: D1PreparedStatement[] = [];
+  const statements: Stmt[] = [];
   let written = 0;
   for (const { page, result } of checked) {
     const next = nextCheck(page, result, now);
@@ -265,7 +268,7 @@ async function save(env: Env, shop: ShopCrawl, checked: readonly Checked[], now:
     statements.push(pageStmt.bind(page.url, shop.id, page.kind, next.status, iso(next.at), at, next.fails, error));
     const old = before.get(page.url);
     if (result.status === 'ok' && 'links' in result) {
-      if (result.links.length > 0) statements.push(linksStmt.bind(JSON.stringify(result.links), shop.id, at));
+      if (result.links.length > 0) statements.push(linksStmt.bind(result.links, shop.id, at));
     } else if (result.status === 'ok') {
       const o = result.offer;
       statements.push(
@@ -320,7 +323,7 @@ export function shopInvokerFor(env: Env): ShopInvoker {
         method: 'POST',
         headers: { authorization: `Bearer ${env.INTERNAL_TOKEN}` },
       });
-      if (res.ok) return await res.json<RunResult>();
+      if (res.ok) return (await res.json()) as RunResult;
       throw new Error(`shop run returned HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     } catch (err) {
       const message = errorMessage(err);

@@ -55,6 +55,14 @@
       "en": ["Dhaka weather today", "temperature in Dhaka now", "Bangladesh weather"]
     }
   },
+  "/lowest-temperature-today": {
+    "bn": "সর্বনিম্ন তাপমাত্রা",
+    "en": "lowest temperature today",
+    "longTail": {
+      "bn": ["আজকের সর্বনিম্ন তাপমাত্রা", "শৈত্যপ্রবাহ", "দেশের সবচেয়ে কম তাপমাত্রা কোথায়", "ঢাকার সর্বনিম্ন তাপমাত্রা"],
+      "en": ["coldest place in Bangladesh today", "cold wave in Bangladesh", "Bangladesh minimum temperature today", "Dhaka lowest temperature"]
+    }
+  },
   "/fuel-price": {
     "bn": "জ্বালানি তেলের দাম",
     "en": "fuel price",
@@ -227,6 +235,11 @@
       "bn": ["ডলার রেট ও সোনার দামের উৎস", "বাজুস ও বাংলাদেশ ব্যাংকের তথ্য"],
       "en": ["source of Bangladesh dollar rate and gold price", "BAJUS and Bangladesh Bank data"]
     }
+  },
+  "/contact": {
+    "bn": "যোগাযোগ",
+    "en": "contact",
+    "longTail": { "bn": [], "en": [] }
   },
   "/privacy": {
     "bn": "গোপনীয়তা নীতি",

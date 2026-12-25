@@ -20,7 +20,7 @@ export async function fetchBytes(env: Env, url: string): Promise<ArrayBuffer> {
 
 /** GET and parse JSON, with the same retry and error reporting as fetchText. */
 export async function fetchJson<T>(env: Env, url: string): Promise<T> {
-  return (await fetchWithRetry(env, url, 'application/json')).json<T>();
+  return (await (await fetchWithRetry(env, url, 'application/json')).json()) as T;
 }
 
 async function fetchWithRetry(env: Env, url: string, accept: string): Promise<Response> {

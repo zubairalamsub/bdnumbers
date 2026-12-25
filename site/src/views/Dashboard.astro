@@ -15,9 +15,9 @@ import {
   WEATHER_CITIES,
   unitLabel,
   weatherCondition,
-  type Holiday,
   type Lang,
 } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import CardHead from '../components/CardHead.astro';
 import ChangeText from '../components/ChangeText.astro';
 import Num from '../components/Num.astro';
@@ -30,6 +30,7 @@ import { commodityOf, commodityPath } from '../lib/commodities';
 import { currencyByCode, currencyPath, pegEntry } from '../lib/currencies';
 import { homeLd } from '../lib/seo';
 import { getChanges, getEntries, getHistory, getLatest, getPhones } from '../lib/data';
+import { holidaysFrom } from '../lib/holidays';
 import { PHONES_PATH, lowestPrice, phonePath, popular } from '../lib/phones';
 
 interface Props {
@@ -71,8 +72,7 @@ const trendLabel = lang === 'bn' ? 'গত ৯০ দিন' : 'Last 90 days';
 // Phones most shops have in stock, cheapest first.
 const phones = await getPhones();
 const phonePicks = popular(phones.models.filter((m) => lowestPrice(m) !== null), 8);
-const holidays = (byKey.get('holidays_public')?.meta?.holidays as Holiday[] | undefined) ?? [];
-const nextHolidays = holidays.filter((h) => h.type === 'public' && h.date >= today).slice(0, 3);
+const nextHolidays = holidaysFrom(latest).filter((h) => h.date >= today).slice(0, 3);
 const fuels = ['fuel_diesel', 'fuel_octane', 'fuel_petrol', 'lpg_12kg'].map((k) => byKey.get(k)).filter((e) => e !== undefined);
 
 const usdText = formatSeriesValue(usd!.value, 'fx', digits);
@@ -310,6 +310,8 @@ const description =
       </section>
     )
   }
+
+  <AdSlot lang={lang} />
 
   {
     changed.length > 0 && (

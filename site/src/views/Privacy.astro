@@ -1,7 +1,16 @@
 ---
 import { defaultDigits, formatDate, type Lang } from '@bdnumbers/shared';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
-import { ADSENSE_CLIENT, BUTTONDOWN_USERNAME, CONTACT_EMAIL, ONESIGNAL_APP_ID, SITE_NAME } from '../config';
+import {
+  ADSENSE_CLIENT,
+  ADSENSE_SLOT,
+  ADSTERRA_KEY,
+  ADSTERRA_SRC,
+  BUTTONDOWN_USERNAME,
+  CONTACT_EMAIL,
+  ONESIGNAL_APP_ID,
+  SITE_NAME,
+} from '../config';
 import { STRINGS, localePath } from '../i18n';
 import Base from '../layouts/Base.astro';
 import { getLatest } from '../lib/data';
@@ -19,6 +28,8 @@ const s = STRINGS[lang];
 const latest = await getLatest();
 const path = '/privacy';
 const ext = { rel: 'noopener', target: '_blank' } as const;
+// The Adsterra banner fills the ad slot only while AdSense does not (see AdSlot.astro).
+const adsterra = Boolean(ADSTERRA_KEY && ADSTERRA_SRC) && !(ADSENSE_CLIENT && ADSENSE_SLOT);
 
 const title = bn ? 'গোপনীয়তা নীতি' : 'Privacy policy';
 const description = bn
@@ -117,6 +128,28 @@ const description = bn
                 how Google uses information from sites that use its services
               </a>
               .
+            </p>
+          )}
+        </>
+      )
+    }
+    {
+      adsterra && (
+        <>
+          {!ADSENSE_CLIENT && <h2 class="pt-2 text-xl font-semibold">{bn ? 'বিজ্ঞাপন ও কুকি' : 'Advertising and cookies'}</h2>}
+          {bn ? (
+            <p>
+              এই সাইটের কিছু পাতায় Adsterra-র একটি ব্যানার বিজ্ঞাপন দেখানো হয়। বিজ্ঞাপন দেখাতে ও তার হিসাব রাখতে Adsterra এবং তার বিজ্ঞাপনদাতারা
+              আপনার আইপি ঠিকানা ও ব্রাউজারের তথ্য পায় এবং কুকি বা এ ধরনের প্রযুক্তি ব্যবহার করতে পারে। বিস্তারিত জানতে{' '}
+              <a href="https://adsterra.com/privacy-policy/" {...ext}>Adsterra-র গোপনীয়তা নীতি</a> দেখুন। ব্রাউজারের সেটিংস থেকে তৃতীয় পক্ষের
+              কুকি বন্ধ রাখতে পারেন। বিজ্ঞাপনের বিষয়বস্তু বিজ্ঞাপনদাতার; বিজ্ঞাপনে ক্লিক করলে আপনি অন্য সাইটে যাবেন, যার নিজস্ব নীতি প্রযোজ্য।
+            </p>
+          ) : (
+            <p>
+              Some pages of this site show one banner ad from Adsterra. To deliver and count ads, Adsterra and its advertisers receive your
+              IP address and browser details and may use cookies or similar technologies. See{' '}
+              <a href="https://adsterra.com/privacy-policy/" {...ext}>Adsterra’s privacy policy</a>. You can block third-party cookies
+              in your browser’s settings. Ads are the advertiser’s content; clicking one takes you to another site with its own policies.
             </p>
           )}
         </>

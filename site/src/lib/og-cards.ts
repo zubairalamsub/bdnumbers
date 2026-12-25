@@ -8,13 +8,15 @@ import {
   formatNumber,
   formatSeriesValue,
   weatherCondition,
-  type Holiday,
+  type DistrictWeatherResponse,
   type Lang,
   type LatestResponse,
   type SavingsNotice,
 } from '@bdnumbers/shared';
 import { STRINGS } from '../i18n';
+import { CITY_TEMP_KEYS, rankColdest } from './coldest';
 import { CURRENCY_PAGES } from './currencies';
+import { holidaysFrom } from './holidays';
 import { formatPointDate } from './view';
 import type { OgCard } from './og';
 
@@ -28,6 +30,7 @@ const PAGE_CARDS = [
   'mobile-price',
   'share-market-today',
   'weather',
+  'lowest-temperature-today',
   'fuel-price',
   'lpg-price',
   'savings-rates',
@@ -58,7 +61,8 @@ export function ogCardFor(path: string): OgCardName {
 /** Absolute path of the card image; `v` changes with the data so shares pick up new numbers. */
 export const ogImagePath = (lang: Lang, path: string, version: string) => `/og/${lang}/${ogCardFor(path)}.png?v=${version}`;
 
-export function ogCard(name: OgCardName, lang: Lang, latest: LatestResponse): OgCard {
+/** `districts` is the non-division districts' weather, for the lowest-temperature card. */
+export function ogCard(name: OgCardName, lang: Lang, latest: LatestResponse, districts: DistrictWeatherResponse | null = null): OgCard {
   const bn = lang === 'bn';
   const digits = defaultDigits(lang);
   const s = STRINGS[lang];
@@ -151,6 +155,18 @@ export function ogCard(name: OgCardName, lang: Lang, latest: LatestResponse): Og
         footer,
       };
     }
+    case 'lowest-temperature-today': {
+      const low = rankColdest(latest.series.filter((x) => CITY_TEMP_KEYS.includes(x.key)), districts).lowest;
+      const day = formatDate(dhakaDate(), lang, digits);
+      return {
+        title: bn ? 'আজকের সর্বনিম্ন তাপমাত্রা' : 'Lowest temperature today',
+        value: low ? `${bn ? low.bn : low.en} ${formatNumber(low.min24, digits, 1, 1)}°${bn ? 'সে' : 'C'}` : '—',
+        // A Bengali line must start with Bengali: HarfBuzz takes the script from the first letters, and a line
+        // opening with "MET Norway" would be shaped as Latin, scrambling the vowel signs after it.
+        note: bn ? `২৪ ঘণ্টার পূর্বাভাস (MET Norway) · ${day}` : `MET Norway 24-hour forecast · ${day}`,
+        footer,
+      };
+    }
     case 'fuel-price':
       return {
         title: bn ? 'জ্বালানি তেলের দাম' : 'Fuel prices',
@@ -178,8 +194,7 @@ export function ogCard(name: OgCardName, lang: Lang, latest: LatestResponse): Og
       };
     }
     case 'holidays': {
-      const holidays = (e('holidays_public')?.meta?.holidays as Holiday[] | undefined) ?? [];
-      const next = holidays.find((h) => h.type === 'public' && h.date >= dhakaDate());
+      const next = holidaysFrom(latest).find((h) => h.date >= dhakaDate());
       return {
         title: bn ? 'পরের সরকারি ছুটি' : 'Next public holiday',
         value: next ? (bn ? (next.name_bn ?? next.name) : next.name) : '—',

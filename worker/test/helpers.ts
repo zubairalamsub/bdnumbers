@@ -1,7 +1,8 @@
 import type { Point } from '@bdnumbers/shared';
-import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
-import { env } from 'cloudflare:workers';
+import { createExecutionContext, waitOnExecutionContext } from './env';
+import { env } from './env';
 import { vi } from 'vitest';
+import { resetResponseCache } from '../src/cache';
 import { ensureSeries, writePoints } from '../src/db';
 import worker from '../src/index';
 import {
@@ -111,7 +112,7 @@ export function calledUrls(spy: ReturnType<typeof mockFetch>): string[] {
   );
 }
 
-/** Empty D1 and KV. Storage persists between tests in a file, so call this in beforeEach. */
+/** Empty the tables, KV and the response cache. Storage persists between tests in a file, so call this in beforeEach. */
 export async function resetStorage(): Promise<void> {
   await env.DB.batch(
     [
@@ -128,6 +129,7 @@ export async function resetStorage(): Promise<void> {
   );
   const { keys } = await env.CACHE.list();
   await Promise.all(keys.map((k) => env.CACHE.delete(k.name)));
+  resetResponseCache();
 }
 
 export async function seedPoints(points: Point[], fetchedAt = '2026-01-01T00:00:00.000Z'): Promise<void> {
@@ -141,4 +143,9 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
   const res = await worker.fetch(new Request(`https://api.test${path}`, init), env, ctx);
   await waitOnExecutionContext(ctx);
   return res;
+}
+
+/** A response body parsed as JSON, typed for the test. */
+export async function json<T>(res: Response): Promise<T> {
+  return (await res.json()) as T;
 }

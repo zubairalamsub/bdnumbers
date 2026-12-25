@@ -1,0 +1,16 @@
+{
+  "bn": [
+    { "q": "আজ দেশের সর্বনিম্ন তাপমাত্রা কোথায়?", "a": "MET Norway-এর পূর্বাভাস অনুযায়ী আগামী ২৪ ঘণ্টায় সবচেয়ে কম তাপমাত্রা {lowest_district} জেলায়, {lowest_temp}°সে। সবচেয়ে ঠান্ডা পাঁচ জেলা: {top_districts}।" },
+    { "q": "ঢাকায় আজ সর্বনিম্ন তাপমাত্রা কত?", "a": "{dhaka_low}" },
+    { "q": "শৈত্যপ্রবাহ কাকে বলে?", "a": "বাংলাদেশ আবহাওয়া অধিদপ্তরের হিসাবে কোনো এলাকার সর্বনিম্ন তাপমাত্রা ৮.১ থেকে ১০°সে হলে মৃদু, ৬.১ থেকে ৮°সে হলে মাঝারি, ৪.১ থেকে ৬°সে হলে তীব্র এবং ৪°সে বা তার কম হলে অতি তীব্র শৈত্যপ্রবাহ বলা হয়।" },
+    { "q": "এই তাপমাত্রা কি আবহাওয়া অধিদপ্তরের মাপা তাপমাত্রা?", "a": "না। এগুলো MET Norway-এর মডেলভিত্তিক পূর্বাভাস। সংবাদে যে সর্বনিম্ন তাপমাত্রা বলা হয় তা বাংলাদেশ আবহাওয়া অধিদপ্তরের (BMD) স্টেশনে মাপা; দুইয়ের মধ্যে কয়েক ডিগ্রি পার্থক্য থাকতে পারে। সরকারি তথ্য ও সতর্কবার্তার জন্য অধিদপ্তরের ঘোষণা দেখুন।" },
+    { "q": "তালিকাটি কত ঘন ঘন হালনাগাদ হয়?", "a": "প্রতি ঘণ্টায়। প্রতিবার ৬৪ জেলা সদরের জন্য আগামী ২৪ ঘণ্টার পূর্বাভাস নতুন করে নেওয়া হয় এবং সবচেয়ে কম তাপমাত্রা থেকে ক্রমানুসারে সাজানো হয়।" }
+  ],
+  "en": [
+    { "q": "Where is the lowest temperature in Bangladesh today?", "a": "MET Norway's forecast puts the lowest temperature in the next 24 hours in {lowest_district}, at {lowest_temp}°C. The five coldest districts are {top_districts}." },
+    { "q": "What is the lowest temperature in Dhaka today?", "a": "{dhaka_low}" },
+    { "q": "What counts as a cold wave in Bangladesh?", "a": "The Bangladesh Meteorological Department calls a minimum temperature of 8.1 to 10°C a mild cold wave, 6.1 to 8°C moderate, 4.1 to 6°C severe and 4°C or below very severe." },
+    { "q": "Are these the temperatures the Meteorological Department measured?", "a": "No. They are MET Norway's model forecasts. The minimum temperatures in the news are measured at the Bangladesh Meteorological Department's (BMD) stations, and the two can differ by a few degrees. Check BMD's announcements for official figures and warnings." },
+    { "q": "How often is the list updated?", "a": "Every hour. Each time, the next 24 hours' forecast is fetched again for all 64 district headquarters and the districts are ranked from the lowest temperature up." }
+  ]
+}

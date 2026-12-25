@@ -37,7 +37,7 @@ export function fanoutInvoker(env: Env): Invoker {
         `https://self/internal/run/${source.key}?trigger=${encodeURIComponent(trigger)}`,
         { method: 'POST', headers: { authorization: `Bearer ${env.INTERNAL_TOKEN}` } },
       );
-      if (res.ok) return await res.json<RunResult>();
+      if (res.ok) return (await res.json()) as RunResult;
       throw new Error(`internal run returned HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     } catch (err) {
       // The sub-invocation died (e.g. exceeded CPU) before it could record its own result.

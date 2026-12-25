@@ -14,6 +14,7 @@ import {
 } from '@bdnumbers/shared';
 import { runBatched } from '../db';
 import type { Env } from '../env';
+import type { Stmt } from '../storage/types';
 
 export const PHONES_KEY = 'phones.json';
 export const PHONES_HISTORY_KEY = 'phones-history.json';
@@ -130,7 +131,7 @@ export async function publishPhones(env: Env, now = new Date()): Promise<Publish
     `INSERT INTO phone_models (key, slug, name, brand, first_seen) VALUES (?1, ?2, ?3, ?4, ?5)
      ON CONFLICT (key) DO UPDATE SET name = excluded.name, brand = excluded.brand`,
   );
-  const statements: D1PreparedStatement[] = [];
+  const statements: Stmt[] = [];
   const models: PhoneModel[] = groups.map((g) => {
     let model = known.get(g.key);
     if (!model) {
@@ -196,15 +197,15 @@ export async function snapshotPhones(env: Env, now = new Date()): Promise<{ mode
       `SELECT model_key, date, official, other FROM (
          SELECT model_key, date, official, other,
            LAG(date) OVER w AS prev_date, LAG(official) OVER w AS prev_official, LAG(other) OVER w AS prev_other
-         FROM phone_daily WINDOW w AS (PARTITION BY model_key ORDER BY date))
-       WHERE prev_date IS NULL OR prev_official IS NOT official OR prev_other IS NOT other
+         FROM phone_daily WINDOW w AS (PARTITION BY model_key ORDER BY date)) AS steps
+       WHERE prev_date IS NULL OR prev_official IS DISTINCT FROM official OR prev_other IS DISTINCT FROM other
        ORDER BY model_key, date`,
     ),
     env.DB.prepare(
       `SELECT url, date, price, stock, previous, previous_stock FROM (
          SELECT url, date, price, stock,
            LAG(price) OVER w AS previous, LAG(stock) OVER w AS previous_stock
-         FROM phone_price_log WINDOW w AS (PARTITION BY url ORDER BY date))
+         FROM phone_price_log WINDOW w AS (PARTITION BY url ORDER BY date)) AS changes
        WHERE date >= ?1 AND previous IS NOT NULL
        ORDER BY date DESC`,
     ).bind(cutoff),

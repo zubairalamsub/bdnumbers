@@ -23,7 +23,7 @@ type LastMod =
 const ALL_CATEGORIES = [...new Set(SERIES.map((s) => s.category))];
 
 /** When /privacy last changed; bump it whenever the policy text or the services it describes change. */
-export const PRIVACY_UPDATED = '2026-10-25';
+export const PRIVACY_UPDATED = '2026-12-12';
 
 export const INDEXABLE_PAGES: ReadonlyArray<{ path: string; lastmod: LastMod }> = [
   { path: '/', lastmod: { categories: ALL_CATEGORIES } },
@@ -36,6 +36,7 @@ export const INDEXABLE_PAGES: ReadonlyArray<{ path: string; lastmod: LastMod }> 
   { path: PHONES_PATH, lastmod: { phones: true } },
   { path: '/share-market-today', lastmod: { categories: ['stock'] } },
   { path: '/weather', lastmod: { categories: ['weather'] } },
+  { path: '/lowest-temperature-today', lastmod: { categories: ['weather'] } },
   { path: '/fuel-price', lastmod: { categories: ['fuel'] } },
   { path: '/lpg-price', lastmod: { categories: ['lpg'] } },
   { path: '/savings-rates', lastmod: { categories: ['savings'] } },
@@ -56,6 +57,7 @@ export const INDEXABLE_PAGES: ReadonlyArray<{ path: string; lastmod: LastMod }> 
     )[c.slug] ?? null,
   })),
   { path: '/about', lastmod: null },
+  { path: '/contact', lastmod: null },
   { path: '/privacy', lastmod: { date: PRIVACY_UPDATED } },
 ];
 

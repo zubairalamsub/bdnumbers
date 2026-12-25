@@ -1,14 +1,29 @@
+import type { Db, Kv } from './storage/types';
+
+/** Calls this app's own routes (formerly a Workers service binding); used only when RUN_MODE is "fanout". */
+export interface SelfFetcher {
+  fetch(input: string, init?: RequestInit): Promise<Response>;
+}
+
+/** A rate limiter shaped like the Workers binding; none on Node, so ingest uses its in-memory limiter. */
+export interface RateLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
+/** Sends a raw MIME message (formerly Cloudflare's send_email binding). Unset: alerts are off. */
+export interface EmailSender {
+  send(message: { from: string; to: string; raw: string }): Promise<void>;
+}
+
 export interface Env {
-  DB: D1Database;
-  CACHE: KVNamespace;
-  /** Service binding to this Worker; used to run each source in its own invocation. */
-  SELF: Fetcher;
-  /** Workers rate-limit binding; absent if the account doesn't support it. */
-  INGEST_LIMITER?: RateLimit;
+  DB: Db;
+  CACHE: Kv;
+  SELF: SelfFetcher;
+  INGEST_LIMITER?: RateLimiter;
 
   SITE_URL: string;
   USER_AGENT: string;
-  /** "fanout" (production) or "inline" (tests, local debugging). */
+  /** "inline" (the Node server and tests: everything in this process) or "fanout" (calls through SELF). */
   RUN_MODE: string;
   /** Wait before the single retry of a failed source fetch; default 3000. Tests set 0. */
   RETRY_DELAY_MS?: string;
@@ -25,11 +40,8 @@ export interface Env {
   ONESIGNAL_KEY?: string;
   /** Buttondown API key: the daily email digest (free plan). Unset: the digest is skipped. */
   BUTTONDOWN_API_KEY?: string;
-  /**
-   * Failure alerts by email: the send_email binding, the recipient (a verified Email Routing destination,
-   * kept as a secret so it stays out of the public repo) and the sender on this domain. Unset: no alerts.
-   */
-  ALERT_EMAIL?: SendEmail;
+  /** Failure alerts by email: a sender, the recipient and the from address. Unset: no alerts. */
+  ALERT_EMAIL?: EmailSender;
   ALERT_TO?: string;
   ALERT_FROM?: string;
 }

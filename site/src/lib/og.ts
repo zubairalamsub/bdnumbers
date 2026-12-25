@@ -36,7 +36,7 @@ export interface TextRun {
  */
 export function shapeText(
   text: string,
-  opts: { x: number; y: number; size: number; weight?: Weight; fill: string; maxWidth?: number; anchor?: 'start' | 'middle' },
+  opts: { x: number; y: number; size: number; weight?: Weight; fill: string; maxWidth?: number; anchor?: 'start' | 'middle' | 'end' },
 ): TextRun {
   const { font, upem } = loadFonts()[opts.weight ?? 'regular'];
   const buffer = new hb.Buffer();
@@ -49,7 +49,7 @@ export function shapeText(
   let scale = opts.size / upem;
   if (opts.maxWidth && advance * scale > opts.maxWidth) scale = opts.maxWidth / advance;
   const width = advance * scale;
-  const left = opts.anchor === 'middle' ? opts.x - width / 2 : opts.x;
+  const left = opts.anchor === 'middle' ? opts.x - width / 2 : opts.anchor === 'end' ? opts.x - width : opts.x;
 
   let pen = 0;
   const paths: string[] = [];
@@ -106,5 +106,65 @@ export function ogSvg(card: OgCard): string {
     shapeText(card.note, { x: X, y: 462, size: 38, fill: BRAND.mint, maxWidth }).svg,
     shapeText(card.footer, { x: X, y: H - 36, size: 30, fill: BRAND.mint, maxWidth }).svg,
   ];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${parts.join('')}</svg>`;
+}
+
+export interface ShareImage {
+  title: string;
+  dateText: string;
+  rows: ReadonlyArray<{ label: string; value: string; note: string; change: { dir: 'up' | 'down'; amount: string } | null; status: string }>;
+  sources: string;
+  footer: string;
+}
+
+const INK = { text: '#0b0b0b', soft: '#52514e', line: '#e7e5df' } as const;
+
+/**
+ * The 1080×1350 daily share image (4:5, the tallest a Facebook or Instagram feed shows uncropped): the
+ * date, then one row per number on a white panel. Laid out for six rows; fewer leave the panel shorter.
+ */
+export function shareSvg(card: ShareImage): string {
+  const W = 1080;
+  const H = 1350;
+  const X = 60;
+  const left = X + 44;
+  const right = W - X - 44;
+  const tile = 64;
+  const top = 290;
+  const rowH = 146;
+  const panelH = card.rows.length * rowH;
+  const parts = [
+    `<rect width="${W}" height="${H}" fill="${BRAND.green}"/>`,
+    `<rect y="${H - 100}" width="${W}" height="100" fill="${BRAND.greenDark}"/>`,
+    `<rect x="${X}" y="64" width="${tile}" height="${tile}" rx="14" fill="${BRAND.greenDark}"/>`,
+    shapeText('৳', { x: X + tile / 2, y: 112, size: 44, weight: 'semibold', fill: BRAND.white, anchor: 'middle' }).svg,
+    shapeText('bdrate.fyi', { x: X + tile + 20, y: 109, size: 38, weight: 'semibold', fill: BRAND.white }).svg,
+    shapeText(card.dateText, { x: W - X, y: 109, size: 36, fill: BRAND.mint, anchor: 'end', maxWidth: 520 }).svg,
+    shapeText(card.title, { x: X, y: 232, size: 80, weight: 'semibold', fill: BRAND.white, maxWidth: W - 2 * X }).svg,
+    `<rect x="${X}" y="${top}" width="${W - 2 * X}" height="${panelH}" rx="28" fill="${BRAND.white}"/>`,
+  ];
+  card.rows.forEach((row, i) => {
+    const y = top + i * rowH;
+    if (i > 0) parts.push(`<rect x="${left}" y="${y - 1}" width="${right - left}" height="2" fill="${INK.line}"/>`);
+    parts.push(
+      shapeText(row.label, { x: left, y: y + 64, size: 42, weight: 'semibold', fill: INK.text, maxWidth: 430 }).svg,
+      shapeText(row.note, { x: left, y: y + 110, size: 28, fill: INK.soft, maxWidth: 430 }).svg,
+      shapeText(row.value, { x: right, y: y + 68, size: 54, weight: 'semibold', fill: BRAND.greenDark, anchor: 'end', maxWidth: 420 }).svg,
+    );
+    const below = shapeText(row.change?.amount ?? row.status, { x: right, y: y + 110, size: 28, fill: INK.soft, anchor: 'end', maxWidth: 380 });
+    parts.push(below.svg);
+    if (row.change) {
+      // The font has no arrow glyphs, so the triangle is drawn.
+      const cx = right - below.width - 22;
+      const base = y + 109;
+      const points =
+        row.change.dir === 'up' ? `${cx - 10},${base} ${cx + 10},${base} ${cx},${base - 18}` : `${cx - 10},${base - 18} ${cx + 10},${base - 18} ${cx},${base}`;
+      parts.push(`<polygon points="${points}" fill="${INK.soft}"/>`);
+    }
+  });
+  parts.push(
+    shapeText(card.sources, { x: W / 2, y: top + panelH + 54, size: 28, fill: BRAND.mint, anchor: 'middle', maxWidth: W - 2 * X }).svg,
+    shapeText(card.footer, { x: W / 2, y: H - 38, size: 34, fill: BRAND.white, anchor: 'middle', maxWidth: W - 2 * X }).svg,
+  );
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${parts.join('')}</svg>`;
 }

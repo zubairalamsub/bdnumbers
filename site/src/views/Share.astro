@@ -1,0 +1,141 @@
+---
+import type { Lang } from '@bdnumbers/shared';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import Base from '../layouts/Base.astro';
+import { getLatest } from '../lib/data';
+import { shareCaption, shareCard, shareImageName, shareImagePath } from '../lib/share';
+
+interface Props {
+  lang: Lang;
+}
+
+// The daily share card: an image of today's headline numbers and a caption to go with it, for posting
+// by hand on Facebook. Kept out of search: it repeats the home page and is a tool, not something to land on.
+const { lang } = Astro.props;
+const bn = lang === 'bn';
+const latest = await getLatest();
+const card = shareCard(lang, latest);
+const caption = shareCaption(lang, card);
+const image = `${shareImagePath(lang)}?v=${latest.generated_at.replace(/\D/g, '').slice(0, 12)}`;
+const fileName = shareImageName(lang, card);
+const title = bn ? 'আজকের শেয়ার কার্ড' : "Today's share card";
+const description = bn
+  ? 'আজকের ডলার রেট, সোনা, রুপা, এলপিজির দাম ও শেয়ারবাজার এক ছবিতে, সঙ্গে ফেসবুকে পোস্ট করার লেখা।'
+  : "Today's dollar rate, gold, silver, LPG and the share market in one image, with a caption ready to post on Facebook.";
+const t = bn
+  ? {
+      share: 'ছবি শেয়ার করুন',
+      download: 'ছবি নামান',
+      caption: 'পোস্টের লেখা',
+      copy: 'লেখা কপি করুন',
+      copied: '✓ কপি হয়েছে',
+      copyFailed: 'কপি করা গেল না, লেখাটি ধরে রেখে কপি করুন',
+      how: 'যেভাবে পোস্ট করবেন',
+      steps: ['“লেখা কপি করুন” চাপুন।', '“ছবি শেয়ার করুন” চেপে ফেসবুক বেছে নিন (অথবা ছবিটি নামিয়ে নিন)।', 'পোস্টে লেখাটি পেস্ট করে পোস্ট করুন।'],
+      alt: `${card.title}, ${card.dateText}`,
+      leftOut: 'উৎস থেকে নতুন তথ্য না আসায় আজ বাদ পড়েছে:',
+      made: 'প্রতিদিনের তথ্য আসার পর ছবি ও লেখা নিজে থেকেই নতুন হয়।',
+    }
+  : {
+      share: 'Share the image',
+      download: 'Download the image',
+      caption: 'Caption',
+      copy: 'Copy the caption',
+      copied: '✓ Copied',
+      copyFailed: "Couldn't copy; press and hold the text to copy it",
+      how: 'How to post it',
+      steps: ['Tap “Copy the caption”.', 'Tap “Share the image” and pick Facebook (or download the image).', 'Paste the caption into the post and publish.'],
+      alt: `${card.title}, ${card.dateText}`,
+      leftOut: 'Left out today because the source has sent nothing new:',
+      made: "The image and caption renew themselves after each day's numbers arrive.",
+    };
+const button = 'rounded-md border px-4 py-2 text-[0.9375rem] font-semibold disabled:opacity-60';
+---
+
+<Base lang={lang} path="/share" title={title} description={description} generatedAt={latest.generated_at} noindex>
+  <Breadcrumbs lang={lang} items={[{ label: title, path: '/share' }]} />
+  <h1 class="text-2xl font-semibold sm:text-3xl">{title} · {card.dateText}</h1>
+  <p class="mt-2 max-w-3xl text-ink-2">{description} {t.made}</p>
+
+  <div class="mt-5 grid gap-6 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]" data-share data-file={fileName} data-copied={t.copied} data-copy-failed={t.copyFailed}>
+    <img src={image} alt={t.alt} width="1080" height="1350" class="h-auto w-full max-w-sm rounded-lg border border-hairline" data-share-image />
+
+    <div class="min-w-0">
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class:list={[button, 'border-accent bg-accent text-accent-ink']} data-share-send hidden>{t.share}</button>
+        <a href={image} download={fileName} class:list={[button, 'border-hairline bg-surface text-ink no-underline hover:border-accent']}>{t.download}</a>
+      </div>
+
+      <label for="share-caption" class="mt-5 block font-semibold">{t.caption}</label>
+      <textarea
+        id="share-caption"
+        readonly
+        rows={caption.split('\n').length + 1}
+        class="mt-2 block w-full rounded-md border border-hairline bg-surface p-3 text-[0.9375rem] leading-relaxed text-ink"
+        data-share-caption>{caption}</textarea
+      >
+      <button type="button" class:list={[button, 'mt-2 border-hairline bg-surface text-ink hover:border-accent']} data-share-copy>{t.copy}</button>
+      <p class="mt-1 text-sm text-ink-2" role="status" data-share-status></p>
+
+      <h2 class="mt-6 text-lg font-semibold">{t.how}</h2>
+      <ol class="mt-2 list-decimal space-y-1 pl-5 text-ink-2">
+        {t.steps.map((step) => <li>{step}</li>)}
+      </ol>
+      {
+        card.leftOut.length > 0 && (
+          <p class="mt-4 text-sm text-ink-2">
+            {t.leftOut} {card.leftOut.join(', ')}
+          </p>
+        )
+      }
+    </div>
+  </div>
+</Base>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-share]');
+  if (root) {
+    const caption = root.querySelector<HTMLTextAreaElement>('[data-share-caption]')!;
+    const status = root.querySelector<HTMLElement>('[data-share-status]')!;
+    const copy = root.querySelector<HTMLButtonElement>('[data-share-copy]')!;
+    const send = root.querySelector<HTMLButtonElement>('[data-share-send]')!;
+    const image = root.querySelector<HTMLImageElement>('[data-share-image]')!;
+
+    copy.addEventListener('click', async () => {
+      status.textContent = '';
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(caption.value);
+        copied = true;
+      } catch {
+        // No clipboard API here (in-app browsers often block it): the older copy command still works in
+        // many of them. Either way the text is left selected, so a long-press copies it.
+        caption.focus();
+        caption.select();
+        try {
+          copied = document.execCommand('copy');
+        } catch {
+          copied = false;
+        }
+      }
+      status.textContent = (copied ? root.dataset.copied : root.dataset.copyFailed) ?? '';
+    });
+
+    // The phone's own share sheet, with the image attached. Facebook takes the image but not the text,
+    // which is why the caption has its own copy button.
+    const asFile = async () => new File([await (await fetch(image.currentSrc || image.src)).blob()], root.dataset.file ?? 'bdrate.png', { type: 'image/png' });
+    const probe = new File([], 'probe.png', { type: 'image/png' });
+    if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] })) {
+      send.hidden = false;
+      send.addEventListener('click', async () => {
+        send.disabled = true;
+        try {
+          await navigator.share({ files: [await asFile()], text: caption.value });
+        } catch {
+          // Closing the share sheet rejects too; there is nothing to report.
+        }
+        send.disabled = false;
+      });
+    }
+  }
+</script>

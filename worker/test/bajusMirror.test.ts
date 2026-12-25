@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { effectiveDate, extractBhoriPrices, parseUnbArticle, parseUnbSearch } from '../src/sources/bajusMirror';
 import unbGold1031 from './fixtures/unb-gold-2026-10-31.html?raw';
 import unbGold1202 from './fixtures/unb-gold-2026-12-02.html?raw';
+import unbGold1205 from './fixtures/unb-gold-2026-12-05.html?raw';
 import { FIXTURES, UNB_ARTICLE_URL } from './helpers';
 
 describe('parseUnbSearch', () => {
@@ -74,6 +75,29 @@ describe('parseUnbArticle', () => {
     });
     // "the new rates took effect this morning": published Wednesday 2 December.
     expect(new Set(points.map((p) => p.date))).toEqual(new Set(['2026-12-02']));
+    expect(warnings).toEqual([]);
+  });
+
+  it('reads "gold made by the traditional method" and "silver of 21-carat"', async () => {
+    // Both phrasings were new on 5 December; without them gold lacked its traditional price and silver its
+    // 21K and 18K ones, so the whole report was rejected and both metals stayed stale for a week. The
+    // report opens with the size of the rise ("going up by Tk 6,823 per bhori"), which is not a price.
+    const url =
+      'https://unb.com.bd/category/Business/gold-price-jumps-tk-6823-per-bhori-biggest-single-day-hike-in-two-months/202059';
+    const { points, warnings } = await parseUnbArticle(unbGold1205, url);
+    const v = Object.fromEntries(points.map((p) => [p.series_key, p.value]));
+    expect(v).toEqual({
+      gold_22k: 209_427,
+      gold_21k: 199_979,
+      gold_18k: 171_811,
+      gold_traditional: 140_026,
+      silver_22k: 3_383,
+      silver_21k: 3_208,
+      silver_18k: 2_799,
+      silver_traditional: 2_100,
+    });
+    // "rose sharply on Saturday": published Saturday 5 December.
+    expect(new Set(points.map((p) => p.date))).toEqual(new Set(['2026-12-05']));
     expect(warnings).toEqual([]);
   });
 

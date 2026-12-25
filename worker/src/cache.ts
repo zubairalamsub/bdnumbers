@@ -8,7 +8,7 @@ export const CACHE_CONTROL = 'public, max-age=300';
 const VERSION_KEY = 'cache_version';
 const LATEST_KEY = 'latest.json';
 const STATUS_KEY = 'status.json';
-/** How long an isolate trusts its copy of the cache version before re-reading KV. */
+/** How long this process trusts its copy of the cache version before re-reading KV. */
 const VERSION_MEMO_MS = 30_000;
 
 let memo: { version: string; at: number } | null = null;
@@ -21,8 +21,8 @@ export async function cacheVersion(env: Env): Promise<string> {
 }
 
 /**
- * Rebuild latest.json and status.json in KV and bump the cache version. Edge cache keys include the
- * version, so bumping it effectively purges every cached /api and /embed response in all locations.
+ * Rebuild latest.json and status.json in KV and bump the cache version, which empties the in-memory
+ * response cache (edgeCache below).
  */
 export async function refreshCaches(env: Env): Promise<void> {
   const [latest, status] = await Promise.all([buildLatest(env.DB), buildStatus(env.DB)]);
@@ -43,26 +43,49 @@ export async function getStatus(env: Env): Promise<StatusResponse> {
   return (await env.CACHE.get<StatusResponse>(STATUS_KEY, 'json')) ?? buildStatus(env.DB);
 }
 
+interface Cached {
+  status: number;
+  headers: [string, string][];
+  body: ArrayBuffer;
+}
+
+/** Most responses kept in memory; the oldest goes first. */
+const MAX_CACHED = 500;
+const responses = new Map<string, Cached>();
+let cachedVersion = '';
+
 /**
- * Serve GET responses from the Workers Cache API, keyed by path + query + cache version. Only responses
- * that carry a max-age are stored. (A no-op on workers.dev; works on the api.bdrate.fyi custom domain.)
+ * Serve GET responses from memory, keyed by path + query and dropped whenever the cache version changes.
+ * Only 200 responses that carry a max-age are stored.
  */
 export const edgeCache: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.req.method !== 'GET') return next();
   const url = new URL(c.req.url);
   const version = await cacheVersion(c.env);
-  const key = new Request(`https://edge-cache.internal/${version}${url.pathname}${url.search}`);
-  const cache = caches.default;
+  if (version !== cachedVersion) {
+    responses.clear();
+    cachedVersion = version;
+  }
+  const key = `${url.pathname}${url.search}`;
 
-  const hit = await cache.match(key);
+  const hit = responses.get(key);
   if (hit) {
-    const res = new Response(hit.body, hit);
+    const res = new Response(hit.body, { status: hit.status, headers: hit.headers });
     res.headers.set('x-edge-cache', 'HIT');
     return res;
   }
 
   await next();
   if (c.res.status === 200 && c.res.headers.get('cache-control')?.includes('max-age')) {
-    c.executionCtx.waitUntil(cache.put(key, c.res.clone()));
+    const body = await c.res.clone().arrayBuffer();
+    if (responses.size >= MAX_CACHED) responses.delete(responses.keys().next().value!);
+    responses.set(key, { status: c.res.status, headers: [...c.res.headers], body });
   }
 };
+
+/** Forget cached responses and the remembered cache version (tests start each case from empty storage). */
+export function resetResponseCache(): void {
+  responses.clear();
+  cachedVersion = '';
+  memo = null;
+}

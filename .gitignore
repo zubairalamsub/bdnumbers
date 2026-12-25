@@ -22,3 +22,8 @@ data/seed/*.csv
 # D1 → Postgres exports (tools/d1-to-postgres)
 bdnumbers-d1.sql
 bdnumbers-postgres.sql
+
+# Node server settings for local runs (npm run dev -w worker)
+.env
+.env.*
+!.env.example

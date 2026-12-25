@@ -1,6 +1,5 @@
 import { BAJUS_GOLD_URL, BB_EXCHANGE_URL, DSE_URL, TCB_LIST_URL } from '@bdnumbers/shared';
-import { createScheduledController } from 'cloudflare:test';
-import { env } from 'cloudflare:workers';
+import { createScheduledController, env } from './env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getLatest } from '../src/cache';
 import { DAILY_CRON, HOURLY_CRON, fanoutInvoker, runBatch } from '../src/cron';
@@ -227,7 +226,7 @@ describe('fanoutInvoker', () => {
   it('records a failure and flags stale when the sub-invocation dies', async () => {
     await seedPoints([{ series_key: 'gold_22k', date: '2026-10-20', value: 230_000 }]);
     const brokenSelf = { fetch: async () => new Response('Worker exceeded CPU time limit.', { status: 503 }) };
-    const invoke = fanoutInvoker({ ...env, SELF: brokenSelf as unknown as Fetcher });
+    const invoke = fanoutInvoker({ ...env, SELF: brokenSelf });
 
     const result = await invoke(bajusGold, 'test');
 

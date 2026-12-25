@@ -1,10 +1,10 @@
 import type { ChangesResponse, IngestResult, LatestResponse, SeriesHistory, StatusResponse } from '@bdnumbers/shared';
 import { dhakaDate } from '@bdnumbers/shared';
-import { env } from 'cloudflare:workers';
+import { env } from './env';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { refreshCaches } from '../src/cache';
 import type { RunResult } from '../src/run';
-import { DEPLOY_HOOK, FIXTURES, allSourceRoutes, calledUrls, mockFetch, request, resetStorage, seedPoints } from './helpers';
+import { DEPLOY_HOOK, FIXTURES, allSourceRoutes, calledUrls, json, mockFetch, request, resetStorage, seedPoints } from './helpers';
 
 const INGEST_AUTH = { authorization: 'Bearer test-ingest-token', 'content-type': 'application/json' };
 
@@ -43,7 +43,7 @@ describe('GET /api/latest.json', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000; includeSubDomains');
 
-    const body = await res.json<LatestResponse>();
+    const body = await json<LatestResponse>(res);
     const usd = body.series.find((s) => s.key === 'usd_bdt_avg')!;
     expect(usd).toMatchObject({ value: 123.65, date: '2026-10-19', unit: 'BDT', category: 'fx', stale: false });
     expect(usd.change.prev).toEqual({ from: 123, date: '2026-10-16', abs: 0.65, pct: 0.5285 });
@@ -64,7 +64,7 @@ describe('GET /api/latest.json', () => {
       "INSERT INTO runs (source, started_at, finished_at, ok, points_written) VALUES ('bangladeshBank', '2026-10-22T01:00:00.000Z', '2026-10-22T01:00:03.000Z', 1, 0)",
     ).run();
     await refreshCaches(env);
-    const body = await (await request('/api/latest.json')).json<LatestResponse>();
+    const body = await json<LatestResponse>(await request('/api/latest.json'));
     // BB confirmed the unchanged value today; gold has no successful run, so it falls back to fetched_at.
     expect(body.series.find((s) => s.key === 'usd_bdt_avg')!.checked_at).toBe('2026-10-22T01:00:03.000Z');
     expect(body.series.find((s) => s.key === 'gold_22k')!.checked_at).toBe('2026-01-01T00:00:00.000Z');
@@ -73,7 +73,7 @@ describe('GET /api/latest.json', () => {
   it('applies manual overrides', async () => {
     await env.DB.prepare("INSERT INTO manual_overrides VALUES ('usd_bdt_avg', '2026-10-19', 124, 'typo on BB site')").run();
     await refreshCaches(env);
-    const body = await (await request('/api/latest.json')).json<LatestResponse>();
+    const body = await json<LatestResponse>(await request('/api/latest.json'));
     expect(body.series.find((s) => s.key === 'usd_bdt_avg')).toMatchObject({ value: 124, overridden: true });
   });
 });
@@ -81,7 +81,7 @@ describe('GET /api/latest.json', () => {
 describe('GET /api/series/:key.json', () => {
   it('returns history within the range', async () => {
     const res = await request('/api/series/usd_bdt_avg.json?from=2026-10-01&to=2026-10-19');
-    const body = await res.json<SeriesHistory>();
+    const body = await json<SeriesHistory>(res);
     expect(body.series.key).toBe('usd_bdt_avg');
     expect(body.points.map((p) => [p.date, p.value])).toEqual([
       ['2026-10-12', 122],
@@ -91,7 +91,7 @@ describe('GET /api/series/:key.json', () => {
   });
 
   it('returns all history without a range', async () => {
-    const body = await (await request('/api/series/usd_bdt_avg.json')).json<SeriesHistory>();
+    const body = await json<SeriesHistory>(await request('/api/series/usd_bdt_avg.json'));
     expect(body.points).toHaveLength(5);
   });
 
@@ -112,7 +112,7 @@ describe('GET /api/changes.json', () => {
     await seedPoints([{ series_key: 'usd_bdt_ebl_buy', date: '2026-10-19', value: 122.9 }]);
     await seedPoints([{ series_key: 'usd_bdt_ebl_buy', date: '2026-10-20', value: 123.1 }], new Date().toISOString());
     await refreshCaches(env);
-    const body = await (await request('/api/changes.json')).json<ChangesResponse>();
+    const body = await json<ChangesResponse>(await request('/api/changes.json'));
     expect(body.date).toBe(dhakaDate());
     expect(body.changes).toEqual([
       expect.objectContaining({ key: 'usd_bdt_low', value: 123.6, previous: null }),
@@ -130,7 +130,7 @@ describe('GET /api/status.json', () => {
       env.DB.prepare("UPDATE points SET stale = 1 WHERE series_key = 'gold_22k'"),
     ]);
     await refreshCaches(env);
-    const body = await (await request('/api/status.json')).json<StatusResponse>();
+    const body = await json<StatusResponse>(await request('/api/status.json'));
     expect(body.sources.map((s) => s.source)).toEqual(expect.arrayContaining(['bangladeshBank', 'bajusGold']));
     expect(body.sources.find((s) => s.source === 'bajusGold')).toMatchObject({
       failures_24h: 1,
@@ -152,7 +152,7 @@ describe('POST /api/ingest', () => {
   it('writes valid points and logs an ingest run', async () => {
     const res = await ingest({ source: 'tcb-fallback', points: [point] });
     expect(res.status).toBe(200);
-    expect(await res.json<IngestResult>()).toMatchObject({ ok: true, written: 1, error: null });
+    expect(await json<IngestResult>(res)).toMatchObject({ ok: true, written: 1, error: null });
     const run = await env.DB.prepare("SELECT ok FROM runs WHERE source = 'ingest:tcb-fallback'").first<{ ok: number }>();
     expect(run?.ok).toBe(1);
   });
@@ -171,7 +171,7 @@ describe('POST /api/ingest', () => {
 
     const unknown = await ingest({ source: 'manual', points: [{ ...point, series_key: 'unicorn_price' }] });
     expect(unknown.status).toBe(422);
-    expect((await unknown.json<IngestResult>()).error).toMatch(/unknown series/);
+    expect((await json<IngestResult>(unknown)).error).toMatch(/unknown series/);
 
     const outOfBounds = await ingest({ source: 'manual', points: [{ ...point, value: 12 }] });
     expect(outOfBounds.status).toBe(422);
@@ -207,7 +207,7 @@ describe('POST /api/ingest/html/:source (relay)', () => {
     const res = await relay('bajusGold', FIXTURES.bajus);
     expect(res.status).toBe(200);
     // All 4 gold and 4 silver karats (the seeded 22K point lacks the page's per-gram details, so it counts too).
-    expect(await res.json<RunResult>()).toMatchObject({ source: 'bajusGold', ok: true, written: 8 });
+    expect(await json<RunResult>(res)).toMatchObject({ source: 'bajusGold', ok: true, written: 8 });
     const run = await env.DB.prepare("SELECT ok, trigger FROM runs WHERE source = 'bajusGold'").first();
     expect(run).toEqual({ ok: 1, trigger: 'relay' });
     expect(calledUrls(spy)).toContain(DEPLOY_HOOK);
@@ -216,7 +216,7 @@ describe('POST /api/ingest/html/:source (relay)', () => {
   it('fails the run on a page that is not the price table, e.g. the bot check itself', async () => {
     const res = await relay('bajusGold', '<html><head><title>Just a moment...</title></head></html>');
     expect(res.status).toBe(422);
-    expect((await res.json<RunResult>()).error).toMatch(/gold-table not found .*Just a moment/);
+    expect((await json<RunResult>(res)).error).toMatch(/gold-table not found .*Just a moment/);
   });
 });
 
