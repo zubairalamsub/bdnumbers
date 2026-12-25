@@ -13,22 +13,59 @@ export interface TcbFile {
   date: string;
 }
 
+export interface TcbEntry {
+  /** Publish date shown in the list (Dhaka), YYYY-MM-DD. */
+  date: string;
+  /** The day's XLSX, if TCB attached one. */
+  xlsx: string | null;
+  /** The day's PDF, if TCB attached one. Since 2026-11-30 most days have only this: a scan, with no text. */
+  pdf: string | null;
+}
+
 /**
- * The XLSX files listed on TCB's "daily retail market prices" page, newest first. Each table row has a
- * files cell linking the XLSX and a publish-date cell ("১৯-১০-২০২৬").
+ * Every day listed on TCB's "daily retail market prices" page, newest first. Each table row has a files
+ * cell linking the day's file (XLSX until late November 2026, mostly a scanned PDF since) and a
+ * publish-date cell ("১৯-১০-২০২৬").
  */
-export function parseTcbList(html: string): TcbFile[] {
-  const files: TcbFile[] = [];
+export function parseTcbEntries(html: string): TcbEntry[] {
+  const entries: TcbEntry[] = [];
   for (const row of html.matchAll(/<tr\b[\s\S]*?<\/tr>/g)) {
-    const url = /data-column="files"[\s\S]*?href="([^"]+\.xlsx)"/.exec(row[0])?.[1];
+    const filesCell = /data-column="files"[^>]*>([\s\S]*?)<\/td>/.exec(row[0])?.[1] ?? '';
+    const links = [...filesCell.matchAll(/href="([^"]+)"/g)].map((m) => decodeEntities(m[1]!));
+    const xlsx = links.find((u) => /\.xlsx$/i.test(u)) ?? null;
+    const pdf = links.find((u) => /\.pdf$/i.test(u)) ?? null;
     const dateText = /data-column="publish_date"[^>]*>\s*<span>([^<]+)<\/span>/.exec(row[0])?.[1];
-    if (!url || !dateText) continue;
+    if ((!xlsx && !pdf) || !dateText) continue;
     const m = /(\d{1,2})-(\d{1,2})-(\d{4})/.exec(toLatinDigits(dateText));
     const date = m ? toIsoDate(m[3]!, Number(m[2]), m[1]!) : null;
-    if (date) files.push({ url: decodeEntities(url), date });
+    if (date) entries.push({ date, xlsx, pdf });
   }
+  if (entries.length === 0) throw new ParseError(`no files in the TCB list (${describePage(html)})`);
+  return entries.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** The XLSX files in TCB's list, newest first (days with only a PDF are left out). */
+export function parseTcbList(html: string): TcbFile[] {
+  const files = parseTcbEntries(html).flatMap((e) => (e.xlsx ? [{ url: e.xlsx, date: e.date }] : []));
   if (files.length === 0) throw new ParseError(`no XLSX files in the TCB list (${describePage(html)})`);
-  return files.sort((a, b) => b.date.localeCompare(a.date));
+  return files;
+}
+
+/**
+ * The XLSX for the newest day in TCB's list. When that day has only a PDF, this fails rather than fall
+ * back to an older XLSX: re-reading an old sheet would look like a working source while the prices stop
+ * moving. TCB's PDFs are scanned images, so there is nothing in them to parse.
+ */
+export function latestTcbXlsx(html: string): TcbFile {
+  const entries = parseTcbEntries(html);
+  const newest = entries[0]!.date;
+  const today = entries.find((e) => e.date === newest && e.xlsx);
+  if (today) return { url: today.xlsx!, date: newest };
+  const older = entries.find((e) => e.xlsx);
+  throw new ParseError(
+    `TCB published ${newest} only as a scanned PDF, with no XLSX to read; ` +
+      (older ? `the newest XLSX in the list is from ${older.date}` : 'no day in the list has an XLSX'),
+  );
 }
 
 export interface TcbSheetResult {

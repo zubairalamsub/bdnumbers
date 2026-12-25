@@ -1,7 +1,7 @@
 import type { Point } from '@bdnumbers/shared';
 import { describe, expect, it } from 'vitest';
 import { excelSerialToDate, readFirstSheet } from '../src/lib/xlsx';
-import { parseTcbList, parseTcbSheet } from '../src/sources/tcbMarketPrices';
+import { latestTcbXlsx, parseTcbEntries, parseTcbList, parseTcbSheet } from '../src/sources/tcbMarketPrices';
 import { validatePoints } from '../src/validate';
 import { FIXTURES, tcbXlsx } from './helpers';
 
@@ -36,6 +36,49 @@ describe('parseTcbList', () => {
       date: '2026-10-19',
     });
     expect(files.map((f) => f.date)).toEqual([...files.map((f) => f.date)].sort().reverse());
+  });
+
+  it('fails when the list has only PDFs', () => {
+    expect(() => parseTcbList(FIXTURES.tcbListPdfOnly)).toThrow(/no XLSX files in the TCB list/);
+  });
+});
+
+/** One row of TCB's list, as the live page writes it. */
+const row = (date: string, ...files: string[]) =>
+  `<tr class="table-tr"> <td class="table-td" data-column="files"> ${files
+    .map((f) => `<a class="table-td-icon" href="https://objectstorage.example/${f}"><i></i></a>`)
+    .join(' ')} </td> <td class="table-td" data-column="publish_date"> <span>${date}</span> </td>` +
+  ` <td class="table-td"><a href="/pages/daily-rmps/detail">দেখুন</a></td> </tr>`;
+const list = (...rows: string[]) => `<html><table><tbody>${rows.join('')}</tbody></table></html>`;
+
+describe('parseTcbEntries', () => {
+  it('lists every day with its PDF or XLSX, newest first', () => {
+    const entries = parseTcbEntries(FIXTURES.tcbListPdfOnly);
+    expect(entries).toHaveLength(10);
+    expect(entries[0]).toEqual({ date: '2026-12-24', xlsx: null, pdf: expect.stringMatching(/^https:\/\/objectstorage\..*\.pdf$/) });
+    expect(entries.at(-1)?.date).toBe('2026-12-14');
+    expect(entries.every((e) => e.xlsx === null)).toBe(true);
+  });
+
+  it('fails on a page with no list', () => {
+    expect(() => parseTcbEntries('<html><title>Maintenance</title></html>')).toThrow(/no files in the TCB list/);
+  });
+});
+
+describe('latestTcbXlsx', () => {
+  it('takes the newest XLSX when the newest day has one', () => {
+    expect(latestTcbXlsx(FIXTURES.tcbList)).toEqual({ url: expect.stringMatching(/\.xlsx$/), date: '2026-10-19' });
+    expect(latestTcbXlsx(list(row('০৬-১২-২০২৬', 'a.pdf', 'b.xlsx'), row('০৫-১২-২০২৬', 'c.xlsx')))).toEqual({
+      url: 'https://objectstorage.example/b.xlsx',
+      date: '2026-12-06',
+    });
+  });
+
+  it('does not fall back to an older XLSX when the newest day is only a scanned PDF', () => {
+    expect(() => latestTcbXlsx(list(row('০৭-১২-২০২৬', 'a.pdf'), row('০৬-১২-২০২৬', 'b.xlsx')))).toThrow(
+      'TCB published 2026-12-07 only as a scanned PDF, with no XLSX to read; the newest XLSX in the list is from 2026-12-06',
+    );
+    expect(() => latestTcbXlsx(FIXTURES.tcbListPdfOnly)).toThrow(/2026-12-24 only as a scanned PDF.*no day in the list has an XLSX/);
   });
 });
 

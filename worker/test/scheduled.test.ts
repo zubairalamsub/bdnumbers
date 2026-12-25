@@ -217,7 +217,7 @@ describe('runBatch', () => {
     const result = await runBatch(env, 'daily', 'test');
     const bySource = Object.fromEntries(result.results.map((r) => [r.source, r]));
     expect(bySource.dseIndex).toMatchObject({ ok: false, error: expect.stringMatching(/HTTP 500/) });
-    expect(bySource.tcbMarketPrices).toMatchObject({ ok: false, error: expect.stringMatching(/no XLSX files in the TCB list/) });
+    expect(bySource.tcbMarketPrices).toMatchObject({ ok: false, error: expect.stringMatching(/no files in the TCB list/) });
     expect(bySource.bangladeshBank!.ok).toBe(true);
   });
 });

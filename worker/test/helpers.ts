@@ -30,6 +30,7 @@ import unbLpgSearch from './fixtures/unb-search-lpg-2026-10-22.html?raw';
 import dse from './fixtures/dse-recent-market-information-2026-10-22.html?raw';
 import met from './fixtures/met-dhaka-2026-10-22.json?raw';
 import tcbList from './fixtures/tcb-daily-rmps-2026-10-22.html?raw';
+import tcbListPdfOnly from './fixtures/tcb-daily-rmps-2026-12-25.html?raw';
 import tcbXlsxBase64 from './fixtures/tcb-2026-10-19.xlsx.b64?raw';
 import unbArticle from './fixtures/unb-gold-2026-10-13.html?raw';
 import unbSearch from './fixtures/unb-search-gold-2026-10-22.html?raw';
@@ -42,6 +43,8 @@ export const FIXTURES = {
   unbSearch,
   unbArticle,
   tcbList,
+  /** Saved 2026-12-25: TCB's list after it moved to scanned PDFs. */
+  tcbListPdfOnly,
   dse,
   met,
   bpcFuel,
