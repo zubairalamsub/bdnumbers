@@ -33,6 +33,7 @@ describe('parseTcbList', () => {
     expect(files).toHaveLength(10);
     expect(files[0]).toEqual({
       url: expect.stringMatching(/^https:\/\/objectstorage\..*\.xlsx$/),
+      kind: 'xlsx',
       date: '2026-10-19',
     });
     expect(files.map((f) => f.date)).toEqual([...files.map((f) => f.date)].sort().reverse());

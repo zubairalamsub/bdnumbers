@@ -51,6 +51,16 @@ export async function latestStored(db: Db, keys: readonly string[]): Promise<Map
   return new Map(results.map((r) => [r.series_key, r]));
 }
 
+/** Stored values of the given series on the given dates, keyed "<series_key>|<date>". */
+export async function storedOn(db: Db, keys: readonly string[], dates: readonly string[]): Promise<Map<string, number>> {
+  if (keys.length === 0 || dates.length === 0) return new Map();
+  const { results } = await db
+    .prepare(`SELECT series_key, date, value FROM points WHERE series_key = ANY(?1::text[]) AND date = ANY(?2::text[])`)
+    .bind([...new Set(keys)], [...new Set(dates)])
+    .all<{ series_key: string; date: string; value: number }>();
+  return new Map(results.map((r) => [`${r.series_key}|${r.date}`, Number(r.value)]));
+}
+
 // Writes only when something changed, so re-running a source is free. fetched_at moves only when the
 // value changes, so /api/changes.json isn't fooled by a stale flag being cleared.
 const UPSERT_POINT = `
