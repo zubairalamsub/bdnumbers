@@ -43,6 +43,12 @@ export const TCB_ITEMS: readonly TcbItem[] = [
   item('rice_coarse', 'rice', 'kg', ['চাল (মোটা)/স্বর্ণা/চায়না ইরি', 'প্রতি কেজি'], 'মোটা চাল (স্বর্ণা/চায়না ইরি)', 'Coarse rice (Swarna/China IRRI)', 55),
   item('rice_medium', 'rice', 'kg', ['চাল (মাঝারী)পাইজাম/আটাশ', 'প্রতি কেজি'], 'মাঝারি চাল (পাইজাম/আটাশ)', 'Medium rice (Paijam/BR-28)', 65),
   item('rice_fine', 'rice', 'kg', ['চাল সরু (নাজির/মিনিকেট)', 'প্রতি কেজি'], 'সরু চাল (নাজির/মিনিকেট)', 'Fine rice (Nazirshail/Miniket)', 85),
+  // TCB split the medium and fine rows in two at the start of December 2026; the combined items above
+  // keep their history and are filled from these halves (see TCB_COMBINED).
+  item('rice_paijam', 'rice', 'kg', ['চাল (মাঝারী)(পাইজাম)', 'প্রতি কেজি'], 'মাঝারি চাল (পাইজাম)', 'Medium rice (Paijam)', 60),
+  item('rice_atash', 'rice', 'kg', ['চাল (মাঝারী)(আটাশ)', 'প্রতি কেজি'], 'মাঝারি চাল (আটাশ)', 'Medium rice (BR-28)', 58),
+  item('rice_nazir', 'rice', 'kg', ['চাল সরু (নাজির)', 'প্রতি কেজি'], 'সরু চাল (নাজিরশাইল)', 'Fine rice (Nazirshail)', 85),
+  item('rice_miniket', 'rice', 'kg', ['চাল সরু (মিনিকেট)', 'প্রতি কেজি'], 'সরু চাল (মিনিকেট)', 'Fine rice (Miniket)', 75),
   item('rice_aromatic', 'rice', 'kg', ['চাল সুগন্ধী (পোলাও)', 'প্রতি কেজি'], 'সুগন্ধি চাল (পোলাও, খোলা)', 'Aromatic rice (polao, loose)', 215),
   item('rice_aromatic_packet', 'rice', 'kg-packet', ['চাল সুগন্ধী (পোলাও)', 'প্রতি কেজি প্যাঃ'], 'সুগন্ধি চাল (পোলাও, প্যাকেট)', 'Aromatic rice (polao, packet)', 230),
 
@@ -110,6 +116,15 @@ export const TCB_ITEMS: readonly TcbItem[] = [
   item('ms_rod_40', 'misc', 'ton', ['এম,এস রড( ৪০ গ্রেড)', 'প্রতি মেঃটন'], 'এমএস রড (৪০ গ্রেড)', 'MS rod (grade 40)', 91000),
 ];
 
+/**
+ * Items TCB now lists as two rows: the combined item's range is the lowest minimum and highest maximum
+ * of its halves, written only on days both halves have a price.
+ */
+export const TCB_COMBINED: Readonly<Record<string, readonly [string, string]>> = {
+  rice_medium: ['rice_paijam', 'rice_atash'],
+  rice_fine: ['rice_nazir', 'rice_miniket'],
+};
+
 export const MARKET_GROUPS: readonly MarketGroup[] = ['rice', 'flour', 'oil', 'pulses', 'vegetables', 'spices', 'protein', 'dairy', 'misc'];
 
 /**
@@ -126,7 +141,19 @@ export function tcbMatchKey(name: string, unit: string): string {
   return `${norm(name)}|${norm(unit)}`;
 }
 
-const BY_SHEET = new Map(TCB_ITEMS.map((i) => [tcbMatchKey(...i.sheet), i]));
+/** Names TCB's sheet has used since late 2026 for items listed above under their older names. */
+export const TCB_SHEET_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  potato: ['আলু (পুরাতন)', 'আলু (নতুন)'],
+  hilsa: ['ইলিশ (ওজন ভেদে)'],
+  dates: ['খেজুর (জাহেদী, ডিশলেট/নুর/বরই)'],
+};
+
+const BY_SHEET = new Map(
+  TCB_ITEMS.flatMap((i) => [
+    [tcbMatchKey(...i.sheet), i] as const,
+    ...(TCB_SHEET_ALIASES[i.id] ?? []).map((name) => [tcbMatchKey(name, i.sheet[1]), i] as const),
+  ]),
+);
 
 export function tcbItemForSheet(name: string, unit: string): TcbItem | undefined {
   return BY_SHEET.get(tcbMatchKey(name, unit));

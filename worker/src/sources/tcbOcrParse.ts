@@ -5,9 +5,13 @@
 //   - the monthly change equals the change from the month-ago prices to today's (both averaged);
 //   - the yearly change equals the change from the year-ago prices to today's;
 //   - the week-ago prices equal what we stored for that date;
-//   - the month-ago prices equal what we stored for that date.
+//   - the month-ago prices equal what we stored for that date;
+//   - for items in the "price changed this week" table under the main one: that table repeats today's
+//     and the week-ago prices, and its change % equals the change from the week-ago prices to today's.
+// Fine and medium rice, now printed as two rows each, are built from their halves (TCB_COMBINED).
 // Pure code: the OCR itself is in tcbPdf.ts.
-import { TCB_ITEMS, addDays, type Point, type TcbItem } from '@bdnumbers/shared';
+import { TCB_COMBINED, TCB_ITEMS, TCB_SHEET_ALIASES, addDays, type Point, type TcbItem } from '@bdnumbers/shared';
+import { combineHalves } from './tcbParse';
 
 /** Table columns: name, unit, then min/max pairs and change percentages. */
 const COL = {
@@ -25,18 +29,12 @@ const COL = {
   yearPct: 11,
 } as const;
 
-/** Names TCB's sheet has used since late 2026 for items the catalog lists under their older names. */
-const SHEET_ALIASES: Record<string, readonly string[]> = {
-  potato: ['আলু (পুরাতন)', 'আলু (নতুন)'],
-  hilsa: ['ইলিশ (ওজন ভেদে)'],
-  dates: ['খেজুর (জাহেদী, ডিশলেট/নুর/বরই)'],
-};
 
 /**
- * Items whose one sheet row TCB has split in two (fine rice into নাজির and মিনিকেট, medium into পাইজাম and
- * আটাশ). Either half alone would quietly change what the series means, so OCR doesn't fill them.
+ * Items whose one sheet row TCB has split in two (TCB_COMBINED): no row matches them; their range is
+ * built from the halves.
  */
-const SPLIT_ROWS = new Set(['rice_fine', 'rice_medium']);
+const SPLIT_ROWS = new Set(Object.keys(TCB_COMBINED));
 
 /** Looks up a stored price: series key and date → value, or undefined if nothing is stored. */
 export type StoredPrice = (seriesKey: string, date: string) => number | undefined;
@@ -116,7 +114,7 @@ export function candidateItems(name: string, unit: string): TcbItem[] {
   const u = normName(unit);
   if (n.length === 0) return [];
   return TCB_ITEMS.filter((item) => !SPLIT_ROWS.has(item.id)).map((item) => {
-    const names = [item.sheet[0], ...(SHEET_ALIASES[item.id] ?? [])];
+    const names = [item.sheet[0], ...(TCB_SHEET_ALIASES[item.id] ?? [])];
     const nameScore = Math.max(...names.map((s) => similarity(n, normName(s))));
     return { item, score: nameScore * 0.7 + similarity(u, normName(item.sheet[1])) * 0.3 };
   })
@@ -146,13 +144,25 @@ const changePct = (now: readonly [number, number], then: readonly [number, numbe
 
 type Check = 'pass' | 'fail' | 'n/a';
 
+/**
+ * Cells of a row in the "price changed this week" table under the main one: name, unit, today's
+ * min/max, week-ago min/max, change %. It lists only items whose price moved.
+ */
+const SUM = { todayMin: 2, todayMax: 3, weekMin: 4, weekMax: 5, pct: 6 } as const;
+
 interface Reading {
   today: [number, number];
   checks: Check[];
 }
 
 /** Every reading of a row (one per combination of candidate values) that the checks accept. */
-function acceptedReadings(cells: string[], item: TcbItem, date: string, stored: StoredPrice): Reading[] {
+function acceptedReadings(
+  cells: string[],
+  item: TcbItem,
+  date: string,
+  stored: StoredPrice,
+  summary?: string[],
+): Reading[] {
   const inRange = (v: number) => v >= item.ref / 5 && v <= item.ref * 5;
   const cand = (col: number) => priceCandidates(cells[col] ?? '').filter(inRange);
   const pairs = (minCol: number, maxCol: number): ([number, number] | null)[] => {
@@ -174,6 +184,15 @@ function acceptedReadings(cells: string[], item: TcbItem, date: string, stored: 
   };
   const weekStored = storedPair(weekDate);
   const monthStored = storedPair(monthDate);
+  const pairsOf = (row: string[], minCol: number, maxCol: number) => {
+    const out: [number, number][] = [];
+    for (const lo of priceCandidates(row[minCol] ?? '').filter(inRange))
+      for (const hi of priceCandidates(row[maxCol] ?? '').filter(inRange)) if (lo <= hi) out.push([lo, hi]);
+    return out;
+  };
+  const sumToday = summary ? pairsOf(summary, SUM.todayMin, SUM.todayMax) : [];
+  const sumWeek = summary ? pairsOf(summary, SUM.weekMin, SUM.weekMax) : [];
+  const sumPct = summary ? parsePercent(summary[SUM.pct] ?? '') : null;
 
   const out: Reading[] = [];
   for (const today of pairs(COL.todayMin, COL.todayMax)) {
@@ -185,7 +204,19 @@ function acceptedReadings(cells: string[], item: TcbItem, date: string, stored: 
             then && printed !== null ? (Math.abs(changePct(today, then) - printed) <= 0.011 ? 'pass' : 'fail') : 'n/a';
           const same = (read: [number, number] | null, kept: [number, number] | null): Check =>
             read && kept ? (read[0] === kept[0] && read[1] === kept[1] ? 'pass' : 'fail') : 'n/a';
-          const checks = [pct(month, monthPct), pct(year, yearPct), same(week, weekStored), same(month, monthStored)];
+          // The change table repeats today's and the week-ago prices: a second reading of the same numbers.
+          const has = (list: [number, number][], p: [number, number] | null) =>
+            list.some((q) => p !== null && q[0] === p[0] && q[1] === p[1]);
+          const repeated: Check =
+            sumToday.length === 0 || sumWeek.length === 0 ? 'n/a' : has(sumToday, today) && has(sumWeek, week) ? 'pass' : 'fail';
+          const checks = [
+            pct(month, monthPct),
+            pct(year, yearPct),
+            same(week, weekStored),
+            same(month, monthStored),
+            repeated,
+            pct(week, sumPct),
+          ];
           if (!checks.includes('fail') && checks.filter((c) => c === 'pass').length >= 2) out.push({ today, checks });
         }
       }
@@ -203,16 +234,17 @@ export function readOcrTable(rows: string[][], date: string, stored: StoredPrice
   const points: Point[] = [];
   const accepted = new Set<string>();
   const skipped: string[] = [];
-  for (const cells of rows) {
+  const end = rows.findIndex((cells) => MARKETS_ROW.test(cells.join(' ')));
+  const summaries = end < 0 ? new Map<string, string[]>() : changeTable(rows.slice(end + 1));
+  for (const cells of end < 0 ? rows : rows.slice(0, end)) {
     const name = cells[COL.name] ?? '';
-    if (/সংগ্রহ|বাজার\s*সমূহ/.test(cells.join(' '))) break;
     if (cells.length < 12) continue;
     const items = candidateItems(name, cells[COL.unit] ?? '').filter((i) => !accepted.has(i.id));
     if (items.length === 0) continue;
 
     let reason = 'checks failed';
     for (const item of items) {
-      const readings = acceptedReadings(cells, item, date, stored);
+      const readings = acceptedReadings(cells, item, date, stored, summaries.get(item.id));
       const todays = new Set(readings.map((r) => r.today.join('-')));
       if (todays.size === 1) {
         const [min, max] = readings[0]!.today;
@@ -227,5 +259,28 @@ export function readOcrTable(rows: string[][], date: string, stored: StoredPrice
     }
     if (reason) skipped.push(`${name}: ${reason}`);
   }
-  return { points, accepted: [...accepted], skipped };
+  return { points: [...points, ...combineHalves(points)], accepted: [...accepted], skipped };
+}
+
+/** The row naming the surveyed markets, which ends the main table. */
+const MARKETS_ROW = /সংগ্রহ|বাজার\s*সমূহ/;
+
+/**
+ * Rows of the "price changed this week" table, by the item each names: those with four prices and a
+ * change %. An item named twice is dropped, as is a row whose name matches no item.
+ */
+function changeTable(rows: string[][]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const twice = new Set<string>();
+  for (const cells of rows) {
+    if (parsePercent(cells[SUM.pct] ?? '') === null) continue;
+    const prices = [SUM.todayMin, SUM.todayMax, SUM.weekMin, SUM.weekMax].map((c) => priceCandidates(cells[c] ?? ''));
+    if (prices.some((p) => p.length === 0)) continue;
+    const item = candidateItems(cells[COL.name] ?? '', cells[COL.unit] ?? '')[0];
+    if (!item) continue;
+    if (out.has(item.id)) twice.add(item.id);
+    out.set(item.id, cells);
+  }
+  for (const id of twice) out.delete(id);
+  return out;
 }

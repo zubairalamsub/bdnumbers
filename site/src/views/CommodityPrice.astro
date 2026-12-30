@@ -1,5 +1,5 @@
 ---
-import { defaultDigits, formatDate, formatNumber, unitLabel, type Lang, type LatestEntry } from '@bdnumbers/shared';
+import { TCB_ITEMS, defaultDigits, formatDate, formatNumber, unitLabel, type Lang, type LatestEntry } from '@bdnumbers/shared';
 import AdSlot from '../components/AdSlot.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import CardHead from '../components/CardHead.astro';
@@ -237,7 +237,7 @@ const dataset = datasetLd({
   }
 
   <p class="mt-6 max-w-3xl text-sm text-ink-2">
-    <a href={localePath(lang, '/market-price-today')}>{bn ? 'আজকের সব পণ্যের বাজারদর দেখুন' : "See today's prices of all 60 items"}</a>
+    <a href={localePath(lang, '/market-price-today')}>{bn ? 'আজকের সব পণ্যের বাজারদর দেখুন' : `See today's prices of all ${TCB_ITEMS.length} items`}</a>
   </p>
 
   <AdSlot lang={lang} />

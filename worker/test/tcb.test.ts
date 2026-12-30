@@ -2,8 +2,9 @@ import type { Point } from '@bdnumbers/shared';
 import { describe, expect, it } from 'vitest';
 import { excelSerialToDate, readFirstSheet } from '../src/lib/xlsx';
 import { parseTcbList, parseTcbSheet } from '../src/sources/tcbMarketPrices';
+import { combineHalves } from '../src/sources/tcbParse';
 import { validatePoints } from '../src/validate';
-import { FIXTURES, tcbXlsx } from './helpers';
+import { FIXTURES, tcbSplitXlsx, tcbXlsx } from './helpers';
 
 const values = (points: Point[]) => Object.fromEntries(points.map((p) => [p.series_key, p.value]));
 
@@ -65,6 +66,47 @@ describe('parseTcbSheet', () => {
     expect(() => validatePoints(result.points, '2026-10-22')).not.toThrow();
   });
 
+  it('reads the split rice rows and builds fine and medium rice from them', async () => {
+    const result = parseTcbSheet(await readFirstSheet(tcbSplitXlsx()));
+    const v = values(result.points);
+    expect(result.date).toBe('2026-12-06');
+    // Two items TCB added in December; the renamed potato and hilsa rows are matched.
+    expect(result.unmatched).toEqual(['পাঙ্গাস (প্রতি কেজি)', 'মুরগী (সোনালী) (প্রতি কেজি)']);
+    expect(v).toMatchObject({
+      tcb_rice_nazir_min: 80,
+      tcb_rice_nazir_max: 90,
+      tcb_rice_miniket_min: 70,
+      tcb_rice_miniket_max: 80,
+      tcb_rice_paijam_min: 54,
+      tcb_rice_paijam_max: 60,
+      tcb_rice_atash_min: 55,
+      tcb_rice_atash_max: 60,
+      tcb_rice_fine_min: 70,
+      tcb_rice_fine_max: 90,
+      tcb_rice_medium_min: 54,
+      tcb_rice_medium_max: 60,
+      tcb_potato_min: 25,
+    });
+    expect(v.tcb_hilsa_max).toBe(2000);
+    expect(() => validatePoints(result.points, '2026-12-07')).not.toThrow();
+  });
+
+  it('combines halves only on dates where both have both prices', () => {
+    const p = (series_key: string, date: string, value: number): Point => ({ series_key, date, value });
+    const out = combineHalves([
+      p('tcb_rice_nazir_min', '2026-12-29', 80),
+      p('tcb_rice_nazir_max', '2026-12-29', 90),
+      p('tcb_rice_miniket_min', '2026-12-29', 66),
+      p('tcb_rice_miniket_max', '2026-12-29', 80),
+      p('tcb_rice_paijam_min', '2026-12-29', 52),
+      p('tcb_rice_paijam_max', '2026-12-29', 60),
+      p('tcb_rice_atash_min', '2026-12-29', 53), // no maximum: no medium rice
+    ]);
+    expect(values(out)).toEqual({ tcb_rice_fine_min: 66, tcb_rice_fine_max: 90 });
+    // A sheet that still prints the combined row keeps its own figure.
+    expect(combineHalves([...out, p('tcb_rice_nazir_min', '2026-12-29', 1)])).toEqual([]);
+  });
+
   it('reports rows it does not know', async () => {
     const sheet = await readFirstSheet(tcbXlsx());
     sheet.get(76)!.set('A', 'মিষ্টি কুমড়া');
@@ -76,6 +118,6 @@ describe('parseTcbSheet', () => {
   it('fails loudly when the layout changes', async () => {
     const sheet = await readFirstSheet(tcbXlsx());
     for (const cells of sheet.values()) cells.delete('B');
-    expect(() => parseTcbSheet(sheet)).toThrow(/only 0 of 60 known items found/);
+    expect(() => parseTcbSheet(sheet)).toThrow(/only 0 of 64 known items found/);
   });
 });
