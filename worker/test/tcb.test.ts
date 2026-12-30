@@ -70,8 +70,9 @@ describe('parseTcbSheet', () => {
     const result = parseTcbSheet(await readFirstSheet(tcbSplitXlsx()));
     const v = values(result.points);
     expect(result.date).toBe('2026-12-06');
-    // Two items TCB added in December; the renamed potato and hilsa rows are matched.
-    expect(result.unmatched).toEqual(['পাঙ্গাস (প্রতি কেজি)', 'মুরগী (সোনালী) (প্রতি কেজি)']);
+    // The renamed potato and hilsa rows are matched, and so are pangas and sonali chicken, added in December.
+    expect(result.unmatched).toEqual([]);
+    expect(v).toMatchObject({ tcb_pangas_min: 200, tcb_pangas_max: 260, tcb_chicken_sonali_min: 310, tcb_chicken_sonali_max: 350 });
     expect(v).toMatchObject({
       tcb_rice_nazir_min: 80,
       tcb_rice_nazir_max: 90,
@@ -118,6 +119,6 @@ describe('parseTcbSheet', () => {
   it('fails loudly when the layout changes', async () => {
     const sheet = await readFirstSheet(tcbXlsx());
     for (const cells of sheet.values()) cells.delete('B');
-    expect(() => parseTcbSheet(sheet)).toThrow(/only 0 of 64 known items found/);
+    expect(() => parseTcbSheet(sheet)).toThrow(/only 0 of 66 known items found/);
   });
 });
