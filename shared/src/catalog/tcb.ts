@@ -96,10 +96,12 @@ export const TCB_ITEMS: readonly TcbItem[] = [
   item('bay_leaf', 'spices', 'kg', ['তেজপাতা', 'প্রতি কেজি'], 'তেজপাতা', 'Bay leaf', 280),
 
   item('rui', 'protein', 'kg', ['রুই', 'প্রতি কেজি'], 'রুই মাছ', 'Rui fish', 450),
+  item('pangas', 'protein', 'kg', ['পাঙ্গাস', 'প্রতি কেজি'], 'পাঙ্গাস মাছ', 'Pangas fish', 260),
   item('hilsa', 'protein', 'kg', ['ইলিশ', 'প্রতি কেজি'], 'ইলিশ মাছ', 'Hilsa fish', 1800),
   item('beef', 'protein', 'kg', ['গরু', 'প্রতি কেজি'], 'গরুর মাংস', 'Beef', 850),
   item('mutton', 'protein', 'kg', ['খাসী', 'প্রতি কেজি'], 'খাসির মাংস', 'Mutton', 1350),
   item('chicken_broiler', 'protein', 'kg', ['মুরগী(ব্রয়লার)', 'প্রতি কেজি'], 'ব্রয়লার মুরগি', 'Chicken (broiler)', 190),
+  item('chicken_sonali', 'protein', 'kg', ['মুরগী (সোনালী)', 'প্রতি কেজি'], 'সোনালি মুরগি', 'Chicken (sonali)', 350),
   item('chicken_local', 'protein', 'kg', ['মুরগী (দেশী)', 'প্রতি কেজি'], 'দেশি মুরগি', 'Chicken (local)', 750),
   item('egg', 'protein', 'hali', ['ডিম (ফার্ম)', 'প্রতি হালি'], 'ডিম (ফার্ম)', 'Eggs (farm)', 50),
 
