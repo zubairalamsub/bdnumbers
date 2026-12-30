@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tcbMarketPrices } from '../src/sources/tcbMarketPrices';
 import { candidateItems, checkDates, parsePercent, priceCandidates, readOcrTable } from '../src/sources/tcbOcrParse';
 import { parseTcbList } from '../src/sources/tcbParse';
-import { extractJpegs, findGrid, parsePgm, type Gray } from '../src/sources/tcbPdf';
+import { deskew, extractJpegs, findGrid, parsePgm, skewAngle, type Gray } from '../src/sources/tcbPdf';
 import { env } from './env';
 import listHtml from './fixtures/tcb-daily-rmps-2026-12-30.html?raw';
 import ocrRows from './fixtures/tcb-ocr-rows-2026-12-29.json';
@@ -158,6 +158,39 @@ describe('scanned PDF plumbing', () => {
     const grid = findGrid(img);
     expect(grid.rows.map((b) => b[0])).toEqual([20, 80, 140, 200, 260]);
     expect(grid.cols.map((b) => b[0])).toEqual([20, 140, 260, 380]);
+  });
+
+  it('levels a page scanned a degree askew before looking for the rules', () => {
+    const W = 800;
+    const H = 600;
+    const data = new Uint8Array(W * H).fill(255);
+    // Rules running 1.2° downhill to the right, 2 px thick, as an askew scan shows them.
+    const t = Math.tan((1.2 * Math.PI) / 180);
+    for (const y0 of [60, 160, 260, 360, 460])
+      for (let x = 40; x <= 760; x++)
+        for (const d of [0, 1]) data[Math.round(y0 + (x - 400) * t + d) * W + x] = 0;
+    const img: Gray = { width: W, height: H, data };
+
+    expect(() => findGrid(img)).toThrow(/table rules/);
+    expect(skewAngle(img)).toBeCloseTo(1.2, 1);
+    expect(findGrid(deskew(img)).rows).toHaveLength(5);
+
+    // Sheared instead: level rows, columns leaning 0.8° right going down.
+    const sheared = new Uint8Array(W * H).fill(255);
+    const s = Math.tan((0.8 * Math.PI) / 180);
+    for (const y of [60, 160, 260, 360, 460]) for (let x = 40; x <= 760; x++) sheared[y * W + x] = 0;
+    for (const x0 of [40, 300, 560, 760])
+      for (let y = 60; y <= 460; y++)
+        for (const d of [0, 1]) sheared[y * W + Math.round(x0 + (y - 300) * s + d)] = 0;
+    const shearedImg: Gray = { width: W, height: H, data: sheared };
+    expect(skewAngle(shearedImg, 'rows')).toBeCloseTo(0, 1);
+    expect(skewAngle(shearedImg, 'cols')).toBeCloseTo(0.8, 1);
+    // Upright again: each column rule is back to its 2 px.
+    expect(findGrid(deskew(shearedImg)).cols.map(([a, b]) => b - a)).toEqual([1, 1, 1, 1]);
+    // A level page is left as it is.
+    const level: Gray = { width: W, height: H, data: new Uint8Array(W * H).fill(255) };
+    for (let x = 40; x <= 760; x++) level.data[300 * W + x] = 0;
+    expect(deskew(level)).toBe(level);
   });
 
   it('lists the scanned PDFs TCB posts now', () => {
