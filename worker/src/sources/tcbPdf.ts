@@ -76,6 +76,76 @@ export interface Grid {
 const DARK = 140;
 
 /**
+ * How far the page's rules lean, in degrees (within ±3°): for `rows`, positive when level rules run
+ * downhill to the right; for `cols`, positive when upright rules lean right going down. It is the
+ * angle at which the dark pixels pile up into the sharpest lines, as they do when the rules lie true.
+ * The two are measured apart because some scans are sheared, not turned: level rows, leaning columns.
+ */
+export function skewAngle(img: Gray, axis: 'rows' | 'cols' = 'rows'): number {
+  const { width: W, height: H, data } = img;
+  // Every second pixel along the rules is plenty. Not every second one across them: then true would
+  // pile everything into the even lines and win on that alone.
+  const along: number[] = [];
+  const across: number[] = [];
+  const rows = axis === 'rows';
+  for (let y = 0; y < H; y += rows ? 1 : 2) {
+    for (let x = 0; x < W; x += rows ? 2 : 1) {
+      if (data[y * W + x]! < DARK) {
+        along.push(rows ? x : y);
+        across.push(rows ? y : x);
+      }
+    }
+  }
+  const span = rows ? W : H;
+  const bins = new Float64Array((rows ? H : W) + 2 * span);
+  const score = (deg: number): number => {
+    const t = Math.tan((deg * Math.PI) / 180);
+    bins.fill(0);
+    for (let i = 0; i < along.length; i++) bins[Math.round(across[i]! - along[i]! * t) + span]! += 1;
+    let s = 0;
+    for (const b of bins) s += b * b;
+    return s;
+  };
+  // Starting from the middle, so a page with nothing to line up (every angle scoring the same) stays.
+  const best = (mid: number, reach: number, step: number): number => {
+    let bestDeg = mid;
+    let bestScore = score(mid);
+    for (let d = mid - reach; d <= mid + reach + 1e-9; d += step) {
+      const s = score(d);
+      if (s > bestScore) {
+        bestScore = s;
+        bestDeg = d;
+      }
+    }
+    return bestDeg;
+  };
+  return Math.round(best(best(0, 3, 0.1), 0.1, 0.01) * 100) / 100;
+}
+
+/**
+ * The page with its rows made level and its columns upright, white where that brings in space from
+ * off the page; as it is if both are already within 0.05°. Two small shears, which for angles this
+ * small also undo a turn.
+ */
+export function deskew(img: Gray, rowAngle = skewAngle(img, 'rows'), colAngle = skewAngle(img, 'cols')): Gray {
+  if (Math.abs(rowAngle) < 0.05 && Math.abs(colAngle) < 0.05) return img;
+  const { width: W, height: H, data } = img;
+  const a = Math.tan((rowAngle * Math.PI) / 180);
+  const b = Math.tan((colAngle * Math.PI) / 180);
+  const cx = W / 2;
+  const cy = H / 2;
+  const out = new Uint8Array(W * H).fill(255);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const sx = Math.round(x + (y - cy) * b);
+      const sy = Math.round(y + (x - cx) * a);
+      if (sx >= 0 && sx < W && sy >= 0 && sy < H) out[y * W + x] = data[sy * W + sx]!;
+    }
+  }
+  return { width: W, height: H, data: out };
+}
+
+/**
  * The table's rule lines. A line is a row (or column) with many pixels in long dark runs: grid lines
  * run for hundreds of pixels, while text and stacked digits never form runs longer than a glyph.
  */
@@ -163,7 +233,8 @@ export async function ocrTcbPdf(pdf: Uint8Array): Promise<string[][]> {
         encoding: 'buffer',
         maxBuffer: 64 << 20,
       });
-      const img = parsePgm(stdout);
+      // Some days' pages went through the scanner a degree or so askew, which leaves no rule level.
+      const img = deskew(parsePgm(stdout));
       const grid = findGrid(img);
 
       const files: string[] = [];
