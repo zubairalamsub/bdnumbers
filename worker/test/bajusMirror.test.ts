@@ -1,13 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveDate, extractBhoriPrices, parseUnbArticle, parseUnbSearch } from '../src/sources/bajusMirror';
+import {
+  effectiveDate,
+  extractBhoriPrices,
+  isGoldPriceHeadline,
+  parseBdPostArticle,
+  parseBdPostSearch,
+  parseUnbArticle,
+  parseUnbSearch,
+} from '../src/sources/bajusMirror';
+import bdpostGold1230 from './fixtures/bdpost-gold-2026-12-30.html?raw';
+import bdpostSearch1230 from './fixtures/bdpost-search-bhori-2026-12-30.html?raw';
 import unbGold1031 from './fixtures/unb-gold-2026-10-31.html?raw';
 import unbGold1202 from './fixtures/unb-gold-2026-12-02.html?raw';
 import unbGold1205 from './fixtures/unb-gold-2026-12-05.html?raw';
+import unbGold1227 from './fixtures/unb-gold-2026-12-27.html?raw';
+import unbSearch1230 from './fixtures/unb-search-gold-2026-12-30.html?raw';
 import { FIXTURES, UNB_ARTICLE_URL } from './helpers';
 
 describe('parseUnbSearch', () => {
   it('picks the newest gold price article', async () => {
-    expect(await parseUnbSearch(FIXTURES.unbSearch)).toBe(UNB_ARTICLE_URL);
+    expect((await parseUnbSearch(FIXTURES.unbSearch))[0]).toBe(UNB_ARTICLE_URL);
+  });
+
+  it('finds headlines that never say "price", newest first', async () => {
+    const urls = await parseUnbSearch(unbSearch1230);
+    expect(urls.slice(0, 3)).toEqual([
+      'https://unb.com.bd/category/Business/gold-gets-cheaper-sheds-tk-1575-per-bhori/203679',
+      'https://unb.com.bd/category/Business/gold-gets-cheaper-by-tk-3149-a-bhori/203339',
+      'https://unb.com.bd/category/Business/gold-becomes-cheaper-by-tk-3150-per-bhori/203143',
+    ]);
+    expect(urls.some((u) => /airport|seized/.test(u))).toBe(false);
+  });
+
+  it('tells price headlines from other gold news', () => {
+    expect(isGoldPriceHeadline('Gold gets cheaper, sheds Tk 1,575 per bhori')).toBe(true);
+    expect(isGoldPriceHeadline('Gold price jumps Tk 6,823 per bhori')).toBe(true);
+    expect(isGoldPriceHeadline('Two held with Tk 2.41cr gold at Dhaka airport')).toBe(false);
+    expect(isGoldPriceHeadline('Gold, foreign cigarettes seized at Dhaka airport')).toBe(false);
+    expect(isGoldPriceHeadline('global gold prices hit lowest level since september 2025')).toBe(false);
   });
 
   it('fails loudly when there are no gold price articles', async () => {
@@ -18,6 +48,21 @@ describe('parseUnbSearch', () => {
 });
 
 describe('parseUnbArticle', () => {
+  it('reads the 27 December 2026 cut', async () => {
+    const url = 'https://unb.com.bd/category/Business/gold-gets-cheaper-sheds-tk-1575-per-bhori/203679';
+    const { points } = await parseUnbArticle(unbGold1227, url);
+    const gold = points.find((p) => p.series_key === 'gold_22k')!;
+    expect(gold.date).toBe('2026-12-27');
+    expect(gold.value).toBe(200_504);
+  });
+
+  it('reads "the traditional (sonaton) method"', () => {
+    const { gold } = extractBhoriPrices(
+      'BAJUS set the price of one bhori of 22-carat gold at Tk 203,653. 21-carat gold will sell at Tk 194,497 per bhori, 18-carat gold at Tk 167,087, and gold of the traditional (sonaton) method at Tk 136,177.',
+    );
+    expect(gold.get('traditional')).toBe(136_177);
+  });
+
   it('reads per-bhori gold prices and skips silver whose karat ladder is broken', async () => {
     const { points, warnings } = await parseUnbArticle(FIXTURES.unbArticle, UNB_ARTICLE_URL);
     const v = Object.fromEntries(points.map((p) => [p.series_key, p.value]));
@@ -133,5 +178,24 @@ describe('effectiveDate', () => {
     expect(effectiveDate('effective from tomorrow', '2026-10-13')).toBe('2026-10-14');
     expect(effectiveDate('effective from today', '2026-10-13')).toBe('2026-10-13');
     expect(effectiveDate('BAJUS cut prices.', '2026-10-13')).toBe('2026-10-13');
+  });
+});
+
+describe('Bangladesh Post mirror', () => {
+  const url = 'https://bangladeshpost.net/posts/gold-price-cut-by-tk-1-049-per-bhori-in-bangladesh-176916';
+
+  it('lists gold price articles newest first, skipping other gold news', async () => {
+    const urls = await parseBdPostSearch(bdpostSearch1230);
+    expect(urls[0]).toBe(url);
+    expect(urls.some((u) => /global|seized/.test(u))).toBe(false);
+  });
+
+  it('reads the 30 December 2026 cut, not the 28 December rates quoted after it', async () => {
+    const { points, mirror } = await parseBdPostArticle(bdpostGold1230, url);
+    const v = Object.fromEntries(points.map((p) => [p.series_key, p.value]));
+    expect(mirror).toBe('bdpost');
+    expect(points[0]!.date).toBe('2026-12-30');
+    expect(v).toMatchObject({ gold_22k: 198_405, gold_21k: 189_482, gold_18k: 162_771, gold_traditional: 132_678 });
+    expect(points[0]!.meta).toMatchObject({ source: 'mirror', mirror: 'bdpost', url, article_date: '2026-12-30' });
   });
 });
