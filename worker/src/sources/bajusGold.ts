@@ -88,28 +88,35 @@ export const bajusGold: Source = {
     } catch (err) {
       primaryError = errorMessage(err);
     }
-    // Two newspapers report BAJUS's changes; either can be days late, so the newer report wins.
+    // Two newspapers report BAJUS's changes, and either can be days late or leave silver out, so each
+    // series takes the newest figure either of them gives.
     const settled = await Promise.allSettled([fetchUnbMirror(env), fetchBdPostMirror(env)]);
     const found = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
     const failures = settled.flatMap((r) => (r.status === 'rejected' ? [errorMessage(r.reason)] : []));
     if (found.length === 0) throw new Error(`BAJUS: ${primaryError}; news mirrors: ${failures.join('; ')}`);
-    const mirror = found.reduce((a, b) => (articleDate(b) > articleDate(a) ? b : a));
+    const newest = new Map<string, { point: Point; mirror: MirrorResult }>();
+    for (const mirror of found) {
+      for (const point of mirror.points) {
+        const best = newest.get(point.series_key);
+        if (!best || point.date > best.point.date) newest.set(point.series_key, { point, mirror });
+      }
+    }
     // A news article older than what we already have confirms nothing: treat the run as failed so the
     // stored prices are flagged stale rather than shown as freshly checked.
-    const stored = await latestStored(env.DB, mirror.points.map((p) => p.series_key));
-    const usable = mirror.points.filter((p) => {
-      const current = stored.get(p.series_key);
-      return !current || p.date >= current.date;
+    const stored = await latestStored(env.DB, [...newest.keys()]);
+    const usable = [...newest.values()].filter(({ point }) => {
+      const current = stored.get(point.series_key);
+      return !current || point.date >= current.date;
     });
     if (usable.length === 0) {
       const storedDate = [...stored.values()][0]?.date;
-      throw new Error(
-        `BAJUS: ${primaryError}; news mirrors have nothing newer (${MIRROR_LABEL[mirror.mirror]} article ${articleDate(mirror)}, stored ${storedDate})`,
-      );
+      const articles = found.map((m) => `${MIRROR_LABEL[m.mirror]} article ${articleDate(m)}`).join(', ');
+      throw new Error(`BAJUS: ${primaryError}; news mirrors have nothing newer (${articles}; stored ${storedDate})`);
     }
-    ctx.warn(`BAJUS failed (${primaryError}); used ${MIRROR_LABEL[mirror.mirror]} mirror ${mirror.url}`);
+    const used = [...new Set(usable.map((u) => u.mirror))];
+    ctx.warn(`BAJUS failed (${primaryError}); used ${used.map((m) => `${MIRROR_LABEL[m.mirror]} mirror ${m.url}`).join(' and ')}`);
     for (const failure of failures) ctx.warn(`other mirror failed: ${failure}`);
-    for (const warning of mirror.warnings) ctx.warn(warning);
-    return usable;
+    for (const mirror of used) for (const warning of mirror.warnings) ctx.warn(warning);
+    return usable.map((u) => u.point);
   },
 };
