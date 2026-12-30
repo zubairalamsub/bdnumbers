@@ -5,7 +5,9 @@ import { getLatest } from '../src/cache';
 import { DAILY_CRON, HOURLY_CRON, fanoutInvoker, runBatch } from '../src/cron';
 import worker from '../src/index';
 import { readFirstSheet } from '../src/lib/xlsx';
-import { UNB_SEARCH_URL } from '../src/sources/bajusMirror';
+import { BDPOST_SEARCH_URL, UNB_SEARCH_URL } from '../src/sources/bajusMirror';
+import bdpostArticle from './fixtures/bdpost-gold-2026-12-30.html?raw';
+import bdpostSearch from './fixtures/bdpost-search-bhori-2026-12-30.html?raw';
 import { bajusGold } from '../src/sources/bajusGold';
 import { parseTcbSheet } from '../src/sources/tcbMarketPrices';
 import {
@@ -21,6 +23,9 @@ import {
   seedPoints,
   tcbXlsx,
 } from './helpers';
+
+const BDPOST_ARTICLE_URL =
+  'https://bangladeshpost.net/posts/gold-price-cut-by-tk-1-049-per-bhori-in-bangladesh-176916';
 
 interface RunRow {
   source: string;
@@ -74,7 +79,7 @@ describe('scheduled()', () => {
     );
     expect(log.some((r) => r.source === 'weather')).toBe(false);
     const bajusRun = log.find((r) => r.source === 'bajusGold')!;
-    expect(bajusRun.error).toMatch(/BAJUS: GET https:\/\/www\.bajus\.org\/gold-price returned HTTP 503; UNB mirror: .*HTTP 500/);
+    expect(bajusRun.error).toMatch(/BAJUS: GET https:\/\/www\.bajus\.org\/gold-price returned HTTP 503; news mirrors: .*unb\.com\.bd.*HTTP 500; .*bangladeshpost\.net.*HTTP 599/);
     expect(log.every((r) => r.finished_at !== null)).toBe(true);
 
     expect(await latestPoint('usd_bdt_avg')).toMatchObject({ date: '2026-10-19', value: 123.65, stale: 0 });
@@ -128,6 +133,22 @@ describe('runBatch', () => {
     expect(await latestPoint('silver_22k')).toBeNull();
   });
 
+  it('uses Bangladesh Post when its report is newer than UNB\'s', async () => {
+    routes({
+      [BAJUS_GOLD_URL]: httpStatus(403),
+      [UNB_SEARCH_URL]: html(FIXTURES.unbSearch),
+      [UNB_ARTICLE_URL]: html(FIXTURES.unbArticle),
+      [BDPOST_SEARCH_URL]: html(bdpostSearch),
+      [BDPOST_ARTICLE_URL]: html(bdpostArticle),
+    });
+
+    const result = await runBatch(env, 'daily', 'test');
+    const bajus = result.results.find((r) => r.source === 'bajusGold')!;
+    expect(bajus.ok).toBe(true);
+    expect(bajus.error).toMatch(/used Bangladesh Post mirror/);
+    expect(await latestPoint('gold_22k')).toMatchObject({ date: '2026-12-30', value: 198_405, stale: 0 });
+  });
+
   it('counts the run as failed when BAJUS is down and the mirror has nothing newer', async () => {
     await seedPoints([
       { series_key: 'gold_22k', date: '2026-10-22', value: 226_340 },
@@ -144,7 +165,7 @@ describe('runBatch', () => {
     const result = await runBatch(env, 'daily', 'test');
     const bajus = result.results.find((r) => r.source === 'bajusGold')!;
     expect(bajus.ok).toBe(false);
-    expect(bajus.error).toMatch(/HTTP 403; UNB mirror has nothing newer \(article 2026-10-13, stored 2026-10-22\)/);
+    expect(bajus.error).toMatch(/HTTP 403; news mirrors have nothing newer \(UNB article 2026-10-13, stored 2026-10-22\)/);
     expect(await latestPoint('gold_22k')).toMatchObject({ date: '2026-10-22', value: 226_340, stale: 1 });
   });
 

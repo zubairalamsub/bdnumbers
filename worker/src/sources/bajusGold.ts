@@ -3,7 +3,7 @@ import { latestStored } from '../db';
 import { ParseError, errorMessage, parseAmount } from '../lib/errors';
 import { Extractor, describePage } from '../lib/html';
 import { fetchText } from '../lib/http';
-import { fetchUnbMirror } from './bajusMirror';
+import { fetchBdPostMirror, fetchUnbMirror, type MirrorResult } from './bajusMirror';
 import { assertKaratLadder, type Metal } from './metals';
 import type { Source } from './types';
 
@@ -73,6 +73,10 @@ function dateFromPdfUrl(href: string): string | null {
   return m ? toIsoDate(m[3]!, m[2]!, m[1]!) : null;
 }
 
+const MIRROR_LABEL: Record<MirrorResult['mirror'], string> = { unb: 'UNB', bdpost: 'Bangladesh Post' };
+
+const articleDate = (m: MirrorResult): string => m.points[0]?.date ?? '';
+
 export const bajusGold: Source = {
   key: 'bajusGold',
   cadence: 'daily',
@@ -84,12 +88,12 @@ export const bajusGold: Source = {
     } catch (err) {
       primaryError = errorMessage(err);
     }
-    let mirror: Awaited<ReturnType<typeof fetchUnbMirror>>;
-    try {
-      mirror = await fetchUnbMirror(env);
-    } catch (err) {
-      throw new Error(`BAJUS: ${primaryError}; UNB mirror: ${errorMessage(err)}`);
-    }
+    // Two newspapers report BAJUS's changes; either can be days late, so the newer report wins.
+    const settled = await Promise.allSettled([fetchUnbMirror(env), fetchBdPostMirror(env)]);
+    const found = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    const failures = settled.flatMap((r) => (r.status === 'rejected' ? [errorMessage(r.reason)] : []));
+    if (found.length === 0) throw new Error(`BAJUS: ${primaryError}; news mirrors: ${failures.join('; ')}`);
+    const mirror = found.reduce((a, b) => (articleDate(b) > articleDate(a) ? b : a));
     // A news article older than what we already have confirms nothing: treat the run as failed so the
     // stored prices are flagged stale rather than shown as freshly checked.
     const stored = await latestStored(env.DB, mirror.points.map((p) => p.series_key));
@@ -100,10 +104,11 @@ export const bajusGold: Source = {
     if (usable.length === 0) {
       const storedDate = [...stored.values()][0]?.date;
       throw new Error(
-        `BAJUS: ${primaryError}; UNB mirror has nothing newer (article ${mirror.points[0]?.date}, stored ${storedDate})`,
+        `BAJUS: ${primaryError}; news mirrors have nothing newer (${MIRROR_LABEL[mirror.mirror]} article ${articleDate(mirror)}, stored ${storedDate})`,
       );
     }
-    ctx.warn(`BAJUS failed (${primaryError}); used UNB mirror ${mirror.url}`);
+    ctx.warn(`BAJUS failed (${primaryError}); used ${MIRROR_LABEL[mirror.mirror]} mirror ${mirror.url}`);
+    for (const failure of failures) ctx.warn(`other mirror failed: ${failure}`);
     for (const warning of mirror.warnings) ctx.warn(warning);
     return usable;
   },

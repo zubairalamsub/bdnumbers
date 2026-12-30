@@ -25,17 +25,19 @@ export function effectiveDate(text: string, published: string): string {
 }
 
 /**
- * "22-carat gold", "silver of 21-carat", "gold of/under/made by the traditional method",
+ * "22-carat gold", "silver of 21-carat", "gold of/under/made by the traditional (sonaton) method",
  * "traditional-method silver", or a bare "21-carat" (its metal comes from earlier in the sentence, or it
  * only marks where another karat starts).
  */
 const MENTION =
-  /\b(?<k1>22|21|18)[- ]?(?:carat|karat)\b(?:\s+(?<m1>gold|silver)\b)?|\b(?<m2>gold|silver)\s+of\s+(?<k2>22|21|18)[- ]?(?:carat|karat)\b|\b(?<m3>gold|silver)\s+(?:(?:made|produced)\s+)?(?:of|under|by|in)\s+the\s+traditional\s+method\b|\btraditional(?:[- ]method)?\s+(?<m4>gold|silver)\b/gi;
+  /\b(?<k1>22|21|18)[- ]?(?:carat|karat)\b(?:\s+(?<m1>gold|silver)\b)?|\b(?<m2>gold|silver)\s+of\s+(?<k2>22|21|18)[- ]?(?:carat|karat)\b|\b(?<m3>gold|silver)\s+(?:(?:made|produced)\s+)?(?:of|under|by|in)\s+the\s+traditional\s+(?:\([^)]{1,20}\)\s+)?method\b|\btraditional(?:[- ]method)?\s+(?<m4>gold|silver)\b/gi;
 const AMOUNT = /(?:Tk\.?|BDT)\s*(\d[\d,]*(?:\.\d+)?)/gi;
 /** Words before an amount that make it the size of a change, not a price: "by Tk 5,481", "down Tk 4,491". */
 const CHANGE_BEFORE = /\b(?:by|down|up|(?:hike|cut|increase|decrease|rise|fall|drop|reduction|total)\s+of)\s*$/i;
 /** Words before an amount that make it a threshold, not a price: "back below Tk 2 lakh". */
 const THRESHOLD_BEFORE = /\b(?:below|above|over|under|beyond|nearly|almost|crossing|crossed|exceeding|exceeded|surpassing|surpassed)\s*$/i;
+/** Words before an amount that make it the old price: "now sell at Tk 200,504, down from Tk 202,079". */
+const PREVIOUS_BEFORE = /\bfrom\s*$/i;
 /** A round figure ("Tk 2 lakh", "Tk 2.24 lakh") is a headline approximation, never the exact price. */
 const ROUND_AFTER = /^\s*(?:lakh|crore)\b/i;
 const SENTENCE_BREAK = /(?<=\.)\s+(?=[A-Z])/;
@@ -45,6 +47,7 @@ function priceIn(sentence: string): number | null {
   const amounts = [...sentence.matchAll(AMOUNT)]
     .filter((a) => !CHANGE_BEFORE.test(sentence.slice(Math.max(0, a.index - 20), a.index)))
     .filter((a) => !THRESHOLD_BEFORE.test(sentence.slice(Math.max(0, a.index - 20), a.index)))
+    .filter((a) => !PREVIOUS_BEFORE.test(sentence.slice(Math.max(0, a.index - 20), a.index)))
     .filter((a) => !ROUND_AFTER.test(sentence.slice(a.index + a[0].length)))
     .map((a) => Number(a[1]!.replace(/,/g, '')))
     .filter(Number.isFinite);
@@ -53,11 +56,12 @@ function priceIn(sentence: string): number | null {
 
 /**
  * Pull per-bhori prices out of news prose such as "cutting the price of 22-carat gold by Tk 3,266 per
- * bhori to Tk 228,031". Amounts that size a change ("by Tk 3,266"), mark a threshold ("below Tk 2 lakh")
- * or are round lakh figures are not prices. For each karat the first mention that states a price wins
- * (later ones are usually past prices). The price is the largest amount between that mention and the next
- * mention or the end of its sentence; if that sentence has none, the next sentence counts when it names
- * no karat ("… back below Tk 2 lakh per bhori. It has been set at Tk 199,454").
+ * bhori to Tk 228,031". Amounts that size a change ("by Tk 3,266"), mark a threshold ("below Tk 2 lakh"),
+ * give the old price ("down from Tk 202,079") or are round lakh figures are not prices. For each karat
+ * the first mention that states a price wins (later ones are usually past prices). The price is the
+ * largest amount between that mention and the next mention or the end of its sentence; if that sentence
+ * has none, the next sentence counts when it names no karat ("… back below Tk 2 lakh per bhori. It has
+ * been set at Tk 199,454").
  */
 export function extractBhoriPrices(text: string): Record<Metal, Map<Karat, number>> {
   const out: Record<Metal, Map<Karat, number>> = { gold: new Map(), silver: new Map() };
