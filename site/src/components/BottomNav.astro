@@ -88,6 +88,21 @@ const moreActive = !tabs.some((t) => active(t.path));
       <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
     </button>
   </div>
+  <form action={localePath(lang, '/search')} method="get" role="search" class="mt-2 flex gap-2">
+    <input
+      type="search"
+      name="q"
+      required
+      maxlength="100"
+      aria-label={s.search}
+      placeholder={s.searchSite}
+      autocomplete="off"
+      autocapitalize="off"
+      enterkeyhint="search"
+      class="min-h-12 min-w-0 flex-1 rounded-lg border border-hairline bg-surface px-3 text-base text-ink placeholder:text-muted"
+    />
+    <button type="submit" class="min-h-12 rounded-lg border border-accent bg-accent px-4 font-semibold text-accent-ink">{s.search}</button>
+  </form>
   <ul class="mt-2 grid grid-cols-2 gap-2">
     {
       pages.map((p) => (

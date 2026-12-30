@@ -8,6 +8,12 @@ export const API_BASE = (process.env.API_BASE ?? 'https://api.bdrate.fyi').repla
 // Optional services, all off unless set as build-time environment variables in Cloudflare Pages
 // (Settings → Variables and Secrets). They are public identifiers, not secrets.
 const env = (name: string) => (process.env[name] ?? '').trim();
+/**
+ * The public endpoint of the site's Cloudflare AI Search instance (AI Search → the instance → Public
+ * endpoint), which the search page posts queries to from the browser. It needs no key and is rate limited
+ * by Cloudflare. Set SEARCH_ENDPOINT to point at another instance or a custom domain.
+ */
+export const SEARCH_ENDPOINT = (env('SEARCH_ENDPOINT') || 'https://c30701fa-ca04-4674-b9eb-60b49977d939.search.ai.cloudflare.com').replace(/\/+$/, '');
 /** OneSignal web push app ID: turns on the "notify me" buttons (free plan). */
 export const ONESIGNAL_APP_ID = env('ONESIGNAL_APP_ID');
 /** Buttondown newsletter username: turns on the daily-digest sign-up form (free plan). */

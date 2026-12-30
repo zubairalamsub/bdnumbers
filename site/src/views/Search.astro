@@ -1,0 +1,125 @@
+---
+import type { Lang } from '@bdnumbers/shared';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import { SEARCH_ENDPOINT } from '../config';
+import { STRINGS, localePath } from '../i18n';
+import Base from '../layouts/Base.astro';
+import { getLatest } from '../lib/data';
+import { MAX_QUERY } from '../lib/search';
+
+interface Props {
+  lang: Lang;
+}
+
+// Site search over Cloudflare AI Search's index of this site (it crawls sitemap.xml daily). The page shows
+// the matching pages only, each with its own title and description; it does not ask for a generated answer,
+// which could misstate a rate or a price. Kept out of search engines: a results page is not something to land on.
+const { lang } = Astro.props;
+const s = STRINGS[lang];
+const bn = lang === 'bn';
+const latest = await getLatest();
+const action = localePath(lang, '/search');
+const t = bn
+  ? {
+      title: 'সাইটে খুঁজুন',
+      description: 'bdrate.fyi-এর সব পাতায় খুঁজুন: ডলার রেট, সোনার দাম, বাজারদর, মোবাইলের দাম, নামাজের সময়, ক্যালকুলেটর।',
+      placeholder: 'যেমন: সোনার দাম, Galaxy A57',
+      hintsTitle: 'যা খুঁজতে পারেন',
+      hints: ['ডলার রেট', 'সোনার দাম', 'চালের দাম', 'Samsung Galaxy A57', 'যাকাত ক্যালকুলেটর', 'নামাজের সময় ঢাকা'],
+      loading: 'খোঁজা হচ্ছে…',
+      results: '“{q}”-এর জন্য যা পাওয়া গেছে',
+      none: '“{q}”-এর জন্য কিছু পাওয়া যায়নি। অন্য শব্দে বা বানানে চেষ্টা করুন।',
+      error: 'খোঁজা গেল না। একটু পরে আবার চেষ্টা করুন।',
+      busy: 'এই মুহূর্তে খোঁজার সেবাটি ব্যস্ত। একটু পরে আবার চেষ্টা করুন।',
+      offline: 'ইন্টারনেট সংযোগ নেই। সংযোগ ফিরলে আবার চেষ্টা করুন।',
+      retry: 'আবার চেষ্টা করুন',
+      note: 'খোঁজার ফল Cloudflare AI Search থেকে আসে; সাইটের পাতাগুলো দিনে একবার নতুন করে পড়া হয়।',
+    }
+  : {
+      title: 'Search bdrate.fyi',
+      description: 'Search every page of bdrate.fyi: the dollar rate, gold price, market prices, mobile prices, prayer times and calculators.',
+      placeholder: 'e.g. gold price, Galaxy A57',
+      hintsTitle: 'Things to try',
+      hints: ['dollar rate', 'gold price', 'rice price', 'Samsung Galaxy A57', 'zakat calculator', 'prayer times Dhaka'],
+      loading: 'Searching…',
+      results: 'Pages found for “{q}”',
+      none: 'Nothing found for “{q}”. Try other words or another spelling.',
+      error: "The search didn't work. Please try again in a moment.",
+      busy: 'The search service is busy right now. Please try again in a moment.',
+      offline: 'No internet connection. Try again once you are back online.',
+      retry: 'Try again',
+      note: 'Results come from Cloudflare AI Search, which re-reads the site’s pages once a day.',
+    };
+---
+
+<Base lang={lang} path="/search" title={t.title} description={t.description} generatedAt={latest.generated_at} noindex>
+  <Breadcrumbs lang={lang} items={[{ label: s.search, path: '/search' }]} />
+  <h1 class="text-2xl font-semibold sm:text-3xl">{t.title}</h1>
+
+  {/* min-h keeps the footer below the fold, so results arriving never shift what is on screen. */}
+  <div
+    class="mt-4 min-h-[70vh] max-w-3xl"
+    data-search
+    data-endpoint={SEARCH_ENDPOINT}
+    data-loading={t.loading}
+    data-results={t.results}
+    data-none={t.none}
+    data-error={t.error}
+    data-busy={t.busy}
+    data-offline={t.offline}
+  >
+    <form action={action} method="get" role="search" class="flex gap-2">
+      <label for="search-q" class="sr-only">{s.search}</label>
+      <input
+        id="search-q"
+        type="search"
+        name="q"
+        required
+        maxlength={MAX_QUERY}
+        placeholder={t.placeholder}
+        autocomplete="off"
+        autocapitalize="off"
+        enterkeyhint="search"
+        class="min-h-11 min-w-0 flex-1 rounded-md border border-hairline bg-surface px-3 text-base text-ink placeholder:text-muted"
+      />
+      <button type="submit" class="min-h-11 rounded-md border border-accent bg-accent px-4 text-[0.9375rem] font-semibold text-accent-ink">{s.search}</button>
+    </form>
+
+    <div class="mt-5 flex min-h-7 flex-wrap items-center gap-x-3 gap-y-2">
+      <p role="status" aria-live="polite" class="text-ink-2" data-search-status></p>
+      <button type="button" class="rounded-md border border-hairline bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:border-accent" data-search-retry hidden>
+        {t.retry}
+      </button>
+    </div>
+
+    <ol class="mt-3 space-y-3" data-search-results></ol>
+    <template>
+      <li class="card p-4">
+        <a class="text-lg font-semibold text-ink underline-offset-2 hover:underline"></a>
+        <p class="mt-0.5 break-all text-[0.8125rem] text-muted" data-hit-url></p>
+        <p class="mt-1.5 text-ink-2" data-hit-snippet></p>
+      </li>
+    </template>
+
+    <div class="mt-2" data-search-hints>
+      <h2 class="font-semibold">{t.hintsTitle}</h2>
+      <ul class="mt-2 flex flex-wrap gap-2">
+        {
+          t.hints.map((hint) => (
+            <li>
+              <a href={`${action}?q=${encodeURIComponent(hint)}`} rel="nofollow" class="inline-flex min-h-9 items-center rounded-full border border-hairline bg-surface px-3 text-[0.9375rem] text-ink no-underline hover:border-accent">
+                {hint}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="mt-4 text-[0.8125rem] text-muted">{t.note}</p>
+    </div>
+    <noscript><p class="mt-4 text-ink-2">{bn ? 'খুঁজতে জাভাস্ক্রিপ্ট চালু থাকতে হবে।' : 'Searching needs JavaScript turned on.'}</p></noscript>
+  </div>
+</Base>
+
+<script>
+  import '../scripts/search';
+</script>
