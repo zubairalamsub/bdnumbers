@@ -8,6 +8,8 @@ import { readFirstSheet } from '../src/lib/xlsx';
 import { BDPOST_SEARCH_URL, UNB_SEARCH_URL } from '../src/sources/bajusMirror';
 import bdpostArticle from './fixtures/bdpost-gold-2026-12-30.html?raw';
 import bdpostSearch from './fixtures/bdpost-search-bhori-2026-12-30.html?raw';
+import unbArticle1227 from './fixtures/unb-gold-2026-12-27.html?raw';
+import unbSearch1230 from './fixtures/unb-search-gold-2026-12-30.html?raw';
 import { bajusGold } from '../src/sources/bajusGold';
 import { parseTcbSheet } from '../src/sources/tcbMarketPrices';
 import {
@@ -24,6 +26,7 @@ import {
   tcbXlsx,
 } from './helpers';
 
+const UNB_ARTICLE_1227_URL = 'https://unb.com.bd/category/Business/gold-gets-cheaper-sheds-tk-1575-per-bhori/203679';
 const BDPOST_ARTICLE_URL =
   'https://bangladeshpost.net/posts/gold-price-cut-by-tk-1-049-per-bhori-in-bangladesh-176916';
 
@@ -133,11 +136,11 @@ describe('runBatch', () => {
     expect(await latestPoint('silver_22k')).toBeNull();
   });
 
-  it('uses Bangladesh Post when its report is newer than UNB\'s', async () => {
+  it('takes each price from whichever news report has it newest', async () => {
     routes({
       [BAJUS_GOLD_URL]: httpStatus(403),
-      [UNB_SEARCH_URL]: html(FIXTURES.unbSearch),
-      [UNB_ARTICLE_URL]: html(FIXTURES.unbArticle),
+      [UNB_SEARCH_URL]: html(unbSearch1230),
+      [UNB_ARTICLE_1227_URL]: html(unbArticle1227),
       [BDPOST_SEARCH_URL]: html(bdpostSearch),
       [BDPOST_ARTICLE_URL]: html(bdpostArticle),
     });
@@ -145,8 +148,10 @@ describe('runBatch', () => {
     const result = await runBatch(env, 'daily', 'test');
     const bajus = result.results.find((r) => r.source === 'bajusGold')!;
     expect(bajus.ok).toBe(true);
-    expect(bajus.error).toMatch(/used Bangladesh Post mirror/);
+    expect(bajus.error).toMatch(/used UNB mirror .* and Bangladesh Post mirror|used Bangladesh Post mirror .* and UNB mirror/);
     expect(await latestPoint('gold_22k')).toMatchObject({ date: '2026-12-30', value: 198_405, stale: 0 });
+    // Bangladesh Post's article leaves silver out, so silver still comes from UNB's.
+    expect(await latestPoint('silver_22k')).toMatchObject({ date: '2026-12-27', value: 3_208 });
   });
 
   it('counts the run as failed when BAJUS is down and the mirror has nothing newer', async () => {
@@ -165,7 +170,7 @@ describe('runBatch', () => {
     const result = await runBatch(env, 'daily', 'test');
     const bajus = result.results.find((r) => r.source === 'bajusGold')!;
     expect(bajus.ok).toBe(false);
-    expect(bajus.error).toMatch(/HTTP 403; news mirrors have nothing newer \(UNB article 2026-10-13, stored 2026-10-22\)/);
+    expect(bajus.error).toMatch(/HTTP 403; news mirrors have nothing newer \(UNB article 2026-10-13; stored 2026-10-22\)/);
     expect(await latestPoint('gold_22k')).toMatchObject({ date: '2026-10-22', value: 226_340, stale: 1 });
   });
 
