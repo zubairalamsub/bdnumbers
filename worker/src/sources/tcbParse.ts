@@ -9,26 +9,31 @@ const MIN_ITEMS = 30;
 
 export interface TcbFile {
   url: string;
+  /** XLSX until December 2026; since then TCB posts scanned PDFs. */
+  kind: 'xlsx' | 'pdf';
   /** Publish date shown in the list (Dhaka), YYYY-MM-DD. */
   date: string;
 }
 
 /**
- * The XLSX files listed on TCB's "daily retail market prices" page, newest first. Each table row has a
- * files cell linking the XLSX and a publish-date cell ("১৯-১০-২০২৬").
+ * The files listed on TCB's "daily retail market prices" page, newest first. Each table row has a files
+ * cell linking an XLSX (or, since December 2026, a scanned PDF) and a publish-date cell ("১৯-১০-২০২৬").
  */
 export function parseTcbList(html: string): TcbFile[] {
-  const files: TcbFile[] = [];
+  const out: TcbFile[] = [];
   for (const row of html.matchAll(/<tr\b[\s\S]*?<\/tr>/g)) {
-    const url = /data-column="files"[\s\S]*?href="([^"]+\.xlsx)"/.exec(row[0])?.[1];
+    const files = /data-column="files"[\s\S]*?<\/td>/.exec(row[0])?.[0] ?? '';
+    const xlsx = /href="([^"]+\.xlsx)"/i.exec(files)?.[1];
+    const pdf = /href="([^"]+\.pdf)"/i.exec(files)?.[1];
+    const url = xlsx ?? pdf;
     const dateText = /data-column="publish_date"[^>]*>\s*<span>([^<]+)<\/span>/.exec(row[0])?.[1];
     if (!url || !dateText) continue;
     const m = /(\d{1,2})-(\d{1,2})-(\d{4})/.exec(toLatinDigits(dateText));
     const date = m ? toIsoDate(m[3]!, Number(m[2]), m[1]!) : null;
-    if (date) files.push({ url: decodeEntities(url), date });
+    if (date) out.push({ url: decodeEntities(url), kind: xlsx ? 'xlsx' : 'pdf', date });
   }
-  if (files.length === 0) throw new ParseError(`no XLSX files in the TCB list (${describePage(html)})`);
-  return files.sort((a, b) => b.date.localeCompare(a.date));
+  if (out.length === 0) throw new ParseError(`no XLSX or PDF files in the TCB list (${describePage(html)})`);
+  return out.sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export interface TcbSheetResult {

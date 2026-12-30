@@ -32,7 +32,10 @@ async function get(url: string): Promise<Response> {
 async function main() {
   const days = Number(process.argv[2] ?? 50);
   const token = ingestToken();
-  const files = parseTcbList(await (await get(`${TCB_LIST_URL}?page=1&page_size=${days}`)).text());
+  // Only the XLSX days: the scanned PDFs TCB has posted since December 2026 need the OCR path.
+  const files = parseTcbList(await (await get(`${TCB_LIST_URL}?page=1&page_size=${days}`)).text()).filter(
+    (f) => f.kind === 'xlsx',
+  );
   console.log(`${files.length} TCB files, ${files.at(-1)?.date} … ${files[0]?.date}`);
 
   const points: Point[] = [];
