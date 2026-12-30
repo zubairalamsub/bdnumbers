@@ -40,6 +40,47 @@ export function searchBody(query: string): string {
   });
 }
 
+/** Pages listed under an answer in the "Ask the site" panel. */
+export const MAX_SOURCES = 3;
+
+/**
+ * The body for POST <endpoint>/chat/completions: the question, with instructions that keep the answer
+ * short, in the page's language and tied to what the site's pages say. Streamed, since an answer takes
+ * several seconds.
+ */
+export function askBody(question: string, lang: Lang): string {
+  return JSON.stringify({
+    stream: true,
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You answer questions for readers of bdrate.fyi using only the pages you are given. ' +
+          `Answer in ${lang === 'bn' ? 'Bengali' : 'English'}, in plain text without Markdown, in at most three short sentences, ` +
+          'with the figure and its date when there is one. If the pages do not answer the question, say so and do not guess.',
+      },
+      { role: 'user', content: question },
+    ],
+  });
+}
+
+/**
+ * Complete server-sent events in a buffer, and the unfinished tail to keep for the next read. The chat
+ * endpoint sends one "chunks" event (the retrieved chunks, a JSON array), then unnamed events carrying
+ * chat.completion.chunk JSON, then "[DONE]".
+ */
+export function sseEvents(buffer: string): { events: Array<{ event: string | null; data: string }>; rest: string } {
+  const blocks = buffer.replace(/\r\n/g, '\n').split('\n\n');
+  const rest = blocks.pop() ?? '';
+  const events = blocks.flatMap((block) => {
+    const lines = block.split('\n');
+    const data = lines.filter((l) => l.startsWith('data:')).map((l) => l.slice(5).replace(/^ /, '')).join('\n');
+    const event = lines.find((l) => l.startsWith('event:'))?.slice(6).trim() ?? null;
+    return data ? [{ event, data }] : [];
+  });
+  return { events, rest };
+}
+
 /** A crawled URL as a page path without the language prefix, or null if it isn't a page of this site. */
 export function pageOf(key: string): { path: string; lang: Lang } | null {
   if (key !== ORIGIN && !key.startsWith(`${ORIGIN}/`)) return null;

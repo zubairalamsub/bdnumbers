@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHUNKS_WANTED, MAX_HITS, MAX_QUERY, cleanQuery, pageOf, rankPages, searchBody, type SearchChunk } from './search';
+import { CHUNKS_WANTED, MAX_HITS, MAX_QUERY, askBody, cleanQuery, pageOf, rankPages, searchBody, sseEvents, type SearchChunk } from './search';
 
 const chunk = (path: string, score: number, title?: string, description?: string): SearchChunk => ({
   score,
@@ -107,5 +107,33 @@ describe('rankPages', () => {
 
   it('falls back to the path when a page has no title', () => {
     expect(rankPages([chunk('/weather', 0.5)], 'rain', 'bn')).toEqual([{ href: '/weather', title: '/weather', snippet: '', lang: 'bn' }]);
+  });
+});
+
+describe('askBody', () => {
+  it('streams, and asks for an answer in the page’s language', () => {
+    const bn = JSON.parse(askBody('আজ সোনার দাম কত?', 'bn'));
+    expect(bn.stream).toBe(true);
+    expect(bn.messages.map((m: { role: string }) => m.role)).toEqual(['system', 'user']);
+    expect(bn.messages[0].content).toContain('Answer in Bengali');
+    expect(bn.messages[1].content).toBe('আজ সোনার দাম কত?');
+    expect(JSON.parse(askBody('gold?', 'en')).messages[0].content).toContain('Answer in English');
+  });
+});
+
+describe('sseEvents', () => {
+  it('splits complete events and keeps the unfinished tail', () => {
+    const { events, rest } = sseEvents('event: chunks\ndata: [{"score":1}]\n\ndata: {"choices":[{"delta":{"content":"Tk"}}]}\n\ndata: {"cho');
+    expect(events).toEqual([
+      { event: 'chunks', data: '[{"score":1}]' },
+      { event: null, data: '{"choices":[{"delta":{"content":"Tk"}}]}' },
+    ]);
+    expect(rest).toBe('data: {"cho');
+  });
+  it('reads CRLF line ends and the closing [DONE], and skips comment-only blocks', () => {
+    expect(sseEvents(': ping\r\n\r\ndata: [DONE]\r\n\r\n')).toEqual({ events: [{ event: null, data: '[DONE]' }], rest: '' });
+  });
+  it('gives nothing until an event is complete', () => {
+    expect(sseEvents('data: {"a"')).toEqual({ events: [], rest: 'data: {"a"' });
   });
 });

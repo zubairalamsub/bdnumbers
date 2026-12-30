@@ -324,6 +324,66 @@
     background: var(--surface);
     white-space: nowrap;
   }
+  /* "Ask the site": a pill fixed to the bottom-right corner, above the tab bar on phones. */
+  .ask-fab {
+    position: fixed;
+    right: 12px;
+    bottom: calc(3.5rem + env(safe-area-inset-bottom) + 12px);
+    z-index: 30;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 600;
+    font-size: 0.9375rem;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.22);
+  }
+  /* Its panel: a sheet along the bottom on phones, a card in the corner from sm up. */
+  .ask-panel {
+    position: fixed;
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 85vh;
+    margin: 0;
+    overflow: auto;
+    border: 0;
+    border-top: 1px solid var(--hairline);
+    border-radius: 16px 16px 0 0;
+    background: var(--surface);
+    color: var(--ink);
+    padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .ask-panel::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+  @media (min-width: 40rem) {
+    .ask-fab {
+      right: 20px;
+      bottom: 20px;
+    }
+    .ask-panel {
+      inset: auto 20px 20px auto;
+      width: 24rem;
+      max-height: min(34rem, 80vh);
+      border: 1px solid var(--hairline);
+      border-radius: 14px;
+      padding: 10px 16px 16px;
+      box-shadow: 0 12px 40px rgb(0 0 0 / 0.28);
+    }
+    .ask-panel::backdrop {
+      background: transparent;
+    }
+  }
+  @media print {
+    .ask-fab {
+      display: none;
+    }
+  }
   .more-sheet {
     position: fixed;
     inset: auto 0 0 0;

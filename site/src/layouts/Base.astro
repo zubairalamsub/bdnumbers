@@ -1,6 +1,7 @@
 ---
 import type { Lang } from '@bdnumbers/shared';
 import { Font } from 'astro:assets';
+import AskButton from '../components/AskButton.astro';
 import BottomNav from '../components/BottomNav.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
@@ -92,7 +93,9 @@ const canonical = `${SITE_URL}${localePath(lang, path)}`;
     </main>
     <Footer lang={lang} />
     <BottomNav lang={lang} path={path} />
+    <AskButton lang={lang} />
     <script>
+      import '../scripts/ask';
       import '../scripts/live';
       import '../scripts/pwa';
       import '../scripts/theme';
