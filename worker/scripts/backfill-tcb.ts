@@ -1,7 +1,7 @@
 /**
  * One-off: load the last N days of TCB market prices so charts start with history.
  *
- *   npx tsx scripts/backfill-tcb.ts [days=50]        (from worker/; reads INGEST_TOKEN from .dev.vars)
+ *   npx tsx scripts/backfill-tcb.ts [days=50]        (from worker/; INGEST_TOKEN from the environment or .dev.vars)
  *
  * Uses the same parser as the Worker and posts through POST /api/ingest (upsert, so re-running is safe).
  * TCB's list page takes page_size, so one request lists every file.
@@ -16,6 +16,7 @@ const USER_AGENT = 'Mozilla/5.0 (compatible; bdnumbers/1.0; +https://bdrate.fyi)
 const BATCH = 2000;
 
 function ingestToken(): string {
+  if (process.env.INGEST_TOKEN) return process.env.INGEST_TOKEN;
   const line = readFileSync('.dev.vars', 'utf8')
     .split('\n')
     .find((l) => l.startsWith('INGEST_TOKEN='));

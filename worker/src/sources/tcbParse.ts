@@ -1,5 +1,5 @@
 // Pure parsing for TCB's daily price list and XLSX (no Workers APIs), shared with scripts/backfill-tcb.ts.
-import { TCB_ITEMS, tcbItemForSheet, toIsoDate, toLatinDigits, type Point } from '@bdnumbers/shared';
+import { TCB_COMBINED, TCB_ITEMS, tcbItemForSheet, toIsoDate, toLatinDigits, type Point } from '@bdnumbers/shared';
 import { ParseError } from '../lib/errors';
 import { decodeEntities, describePage } from '../lib/text';
 import { excelSerialToDate, type Sheet } from '../lib/xlsx';
@@ -91,5 +91,28 @@ export function parseTcbSheet(sheet: Sheet): TcbSheetResult {
   if (seen.size < MIN_ITEMS) {
     throw new ParseError(`TCB sheet: only ${seen.size} of ${TCB_ITEMS.length} known items found; layout changed?`);
   }
-  return { date, points, unmatched };
+  return { date, points: [...points, ...combineHalves(points)], unmatched };
+}
+
+/**
+ * Points for the items TCB now lists as two rows (TCB_COMBINED): the lowest minimum and highest maximum
+ * of the halves, on each date where both halves have both prices and the combined item has none yet.
+ */
+export function combineHalves(points: readonly Point[]): Point[] {
+  const byKey = new Map(points.map((p) => [`${p.series_key}|${p.date}`, p.value]));
+  const dates = [...new Set(points.map((p) => p.date))];
+  const out: Point[] = [];
+  for (const [combined, [a, b]] of Object.entries(TCB_COMBINED)) {
+    for (const date of dates) {
+      if (byKey.has(`tcb_${combined}_min|${date}`)) continue;
+      const get = (id: string, end: 'min' | 'max') => byKey.get(`tcb_${id}_${end}|${date}`);
+      const mins = [get(a, 'min'), get(b, 'min')];
+      const maxes = [get(a, 'max'), get(b, 'max')];
+      if ([...mins, ...maxes].some((v) => v === undefined)) continue;
+      const meta = { combined_from: [a, b] };
+      out.push({ series_key: `tcb_${combined}_min`, date, value: Math.min(...(mins as number[])), meta });
+      out.push({ series_key: `tcb_${combined}_max`, date, value: Math.max(...(maxes as number[])), meta });
+    }
+  }
+  return out;
 }

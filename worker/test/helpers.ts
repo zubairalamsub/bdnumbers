@@ -31,6 +31,7 @@ import dse from './fixtures/dse-recent-market-information-2026-10-22.html?raw';
 import met from './fixtures/met-dhaka-2026-10-22.json?raw';
 import tcbList from './fixtures/tcb-daily-rmps-2026-10-22.html?raw';
 import tcbXlsxBase64 from './fixtures/tcb-2026-10-19.xlsx.b64?raw';
+import tcbSplitXlsxBase64 from './fixtures/tcb-2026-12-06.xlsx.b64?raw';
 import unbArticle from './fixtures/unb-gold-2026-10-13.html?raw';
 import unbSearch from './fixtures/unb-search-gold-2026-10-22.html?raw';
 
@@ -56,8 +57,15 @@ export const UNB_LPG_ARTICLE_URL =
   'https://unb.com.bd/category/Bangladesh/lpg-price-rises-by-tk21-per-kg-12kg-cylinder-now-tk1837/196983';
 
 /** TCB's XLSX for 2026-10-19 (stored base64 because fixtures load as text). */
+const fromBase64 = (b64: string) => Uint8Array.from(atob(b64.replace(/\s+/g, '')), (c) => c.charCodeAt(0)).buffer;
+
 export function tcbXlsx(): ArrayBuffer {
-  return Uint8Array.from(atob(tcbXlsxBase64.replace(/\s+/g, '')), (c) => c.charCodeAt(0)).buffer;
+  return fromBase64(tcbXlsxBase64);
+}
+
+/** The 6 December 2026 sheet, one of the last XLSX files, with fine and medium rice split in two rows. */
+export function tcbSplitXlsx(): ArrayBuffer {
+  return fromBase64(tcbSplitXlsxBase64);
 }
 
 /** TCB serves its XLSX files from Oracle object storage. */

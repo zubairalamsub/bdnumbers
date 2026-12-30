@@ -59,7 +59,7 @@ describe('readOcrTable', () => {
   it('stores the rows that check out against the printed changes and stored prices', () => {
     const { points, accepted, skipped } = readOcrTable(ROWS, '2026-12-29', stored);
     const v = values(points);
-    expect(accepted).toHaveLength(53);
+    expect(accepted).toHaveLength(56);
     expect(v).toMatchObject({
       tcb_rice_coarse_min: 48,
       tcb_rice_coarse_max: 55,
@@ -83,14 +83,38 @@ describe('readOcrTable', () => {
 
   it('needs two checks, so with nothing stored only rows with both printed changes pass', () => {
     const { accepted } = readOcrTable(ROWS, '2026-12-29', () => undefined);
-    expect(accepted).toHaveLength(47);
+    expect(accepted).toHaveLength(50);
     expect(accepted).not.toContain('rice_aromatic'); // no year-ago price on the sheet
   });
 
-  it('never fills an item whose row TCB split in two', () => {
-    const { accepted } = readOcrTable(ROWS, '2026-12-29', stored);
+  it('reads the split rice rows and builds fine rice from both halves', () => {
+    const { points, accepted, skipped } = readOcrTable(ROWS, '2026-12-29', stored);
+    const v = values(points);
+    expect(v).toMatchObject({
+      tcb_rice_nazir_min: 80,
+      tcb_rice_nazir_max: 90,
+      tcb_rice_paijam_min: 52,
+      tcb_rice_paijam_max: 60,
+      tcb_rice_fine_min: 66,
+      tcb_rice_fine_max: 90,
+    });
+    // আটাশ's maximum was read as "০", so medium rice, which needs both halves, isn't written.
+    expect(accepted).not.toContain('rice_atash');
+    expect(v).not.toHaveProperty('tcb_rice_medium_min');
+    expect(skipped).toContain('চাল (মাঝারী)(আটাশ): checks failed');
+    // No row is matched to the combined items themselves.
     expect(accepted).not.toContain('rice_fine');
     expect(accepted).not.toContain('rice_medium');
+  });
+
+  it('checks a row against the change table, which repeats prices that moved this week', () => {
+    // মিনিকেট has no month- or year-ago price yet; only the change table vouches for it.
+    const { points, accepted } = readOcrTable(ROWS, '2026-12-29', () => undefined);
+    expect(accepted).toContain('rice_miniket');
+    expect(values(points)).toMatchObject({ tcb_rice_miniket_min: 66, tcb_rice_miniket_max: 80 });
+    // With the table's copy misread, the two readings disagree and the row is skipped.
+    const rows = ROWS.map((r, i) => (i > 69 && r[0] === 'চাল সরু (মিনিকেট)' ? [r[0], r[1]!, '৬৮', ...r.slice(3)] : r));
+    expect(readOcrTable(rows, '2026-12-29', () => undefined).accepted).not.toContain('rice_miniket');
   });
 
   it('skips a row when one digit of today\'s price is misread', () => {
@@ -165,7 +189,7 @@ describe('tcbMarketPrices on a scanned PDF', () => {
     });
     const warnings: string[] = [];
     const points = await tcbMarketPrices.fetch(env, { warn: (m) => warnings.push(m) });
-    expect(points).toHaveLength(106);
+    expect(points).toHaveLength(114);
     expect(values(points)).toMatchObject({ tcb_sugar_min: 105, tcb_sugar_max: 110 });
     expect(warnings.join()).toMatch(/TCB scan rows skipped: .*জরা/);
   });

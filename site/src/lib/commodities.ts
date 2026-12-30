@@ -15,7 +15,7 @@ export interface Commodity {
 const c = (slug: string, items: string[], bn: string, bnOf: string, en: string): Commodity => ({ slug, items, bn, bnOf, en });
 
 export const COMMODITIES: readonly Commodity[] = [
-  c('rice', ['rice_coarse', 'rice_medium', 'rice_fine', 'rice_aromatic', 'rice_aromatic_packet'], 'চাল', 'চালের', 'Rice'),
+  c('rice', ['rice_coarse', 'rice_medium', 'rice_paijam', 'rice_atash', 'rice_fine', 'rice_nazir', 'rice_miniket', 'rice_aromatic', 'rice_aromatic_packet'], 'চাল', 'চালের', 'Rice'),
   c('atta', ['atta_loose', 'atta_packet'], 'আটা', 'আটার', 'Atta'),
   c('maida', ['maida_loose', 'maida_packet'], 'ময়দা', 'ময়দার', 'Maida'),
   c('soybean-oil', ['soybean_oil_loose', 'soybean_oil_1l', 'soybean_oil_2l', 'soybean_oil_5l'], 'সয়াবিন তেল', 'সয়াবিন তেলের', 'Soybean oil'),

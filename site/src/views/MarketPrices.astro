@@ -5,6 +5,7 @@ import {
   defaultDigits,
   formatDate,
   formatNumber,
+  toBengaliDigits,
   unitLabel,
   type Lang,
   type LatestEntry,
@@ -55,8 +56,8 @@ const date = marketDate ? formatDate(marketDate, lang, digits) : '';
 const title = lang === 'bn' ? `আজকের বাজারদর (ঢাকা, ${date})` : `Market prices today (Dhaka, ${date})`;
 const description =
   lang === 'bn'
-    ? `টিসিবির ${date} তারিখের হিসাবে ঢাকায় মোটা চাল ${rice ? range(rice.min.value, rice.max.value) : '—'} টাকা কেজি, খোলা সয়াবিন তেল ${oil ? range(oil.min.value, oil.max.value) : '—'} টাকা লিটার, পেঁয়াজ ${onion ? range(onion.min.value, onion.max.value) : '—'} টাকা। ৬০টি পণ্যের দাম।`
-    : `TCB Dhaka retail prices for ${date}: coarse rice Tk ${rice ? range(rice.min.value, rice.max.value) : '—'}/kg, loose soybean oil Tk ${oil ? range(oil.min.value, oil.max.value) : '—'}/litre, onion Tk ${onion ? range(onion.min.value, onion.max.value) : '—'}/kg. 60 items.`;
+    ? `টিসিবির ${date} তারিখের হিসাবে ঢাকায় মোটা চাল ${rice ? range(rice.min.value, rice.max.value) : '—'} টাকা কেজি, খোলা সয়াবিন তেল ${oil ? range(oil.min.value, oil.max.value) : '—'} টাকা লিটার, পেঁয়াজ ${onion ? range(onion.min.value, onion.max.value) : '—'} টাকা। ${toBengaliDigits(String(TCB_ITEMS.length))}টি পণ্যের দাম।`
+    : `TCB Dhaka retail prices for ${date}: coarse rice Tk ${rice ? range(rice.min.value, rice.max.value) : '—'}/kg, loose soybean oil Tk ${oil ? range(oil.min.value, oil.max.value) : '—'}/litre, onion Tk ${onion ? range(onion.min.value, onion.max.value) : '—'}/kg. ${TCB_ITEMS.length} items.`;
 const path = '/market-price-today';
 ---
 
