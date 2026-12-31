@@ -1,5 +1,6 @@
 ---
 import { FUEL_ITEMS, defaultDigits, formatDate, formatSeriesValue, type Lang } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import ChangeText from '../components/ChangeText.astro';
 import DateText from '../components/DateText.astro';
@@ -42,6 +43,8 @@ const path = '/fuel-price';
   <div class="mt-5 grid gap-4 sm:grid-cols-2">
     {[diesel, octane, petrol, kerosene].map((e, i) => <NumberCard entry={e!} lang={lang} hero={i === 0} />)}
   </div>
+
+  <AdSlot lang={lang} place="top" />
 
   <section class="mt-6 card overflow-x-auto">
     <table class="data-table text-[0.9375rem]">

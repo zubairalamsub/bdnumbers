@@ -1,5 +1,6 @@
 ---
 import { defaultDigits, formatDate, formatSeriesValue, type Lang } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import LineChart from '../components/LineChart.astro';
 import NotifyButton from '../components/NotifyButton.astro';
@@ -44,6 +45,8 @@ const path = '/lpg-price';
       <NumberCard entry={govt!} lang={lang} headingLevel={3} />
     </div>
   </div>
+
+  <AdSlot lang={lang} place="top" />
 
   <div class="mt-4">
     <LineChart points={history.points.map((p) => [p.date, p.value])} category="lpg" unit="BDT/cylinder" lang={lang} label={lang === 'bn' ? twelve!.name_bn : twelve!.name_en} />

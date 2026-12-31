@@ -1,5 +1,6 @@
 ---
 import { SAVINGS_NOTICE, defaultDigits, dhakaDate, formatDate, formatNumber, type Lang, type SavingsNotice } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import PageSeo from '../components/PageSeo.astro';
 import NotifyButton from '../components/NotifyButton.astro';
@@ -106,6 +107,8 @@ const ordinal = (n: number) => (lang === 'bn' ? `${formatNumber(n, digits, 0)} à
   </p>
     )
   }
+
+  <AdSlot lang={lang} place="top" />
 
   {
     notice.schemes.map((scheme) => (

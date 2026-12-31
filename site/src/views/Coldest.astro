@@ -78,6 +78,8 @@ const bands: ColdBand[] = ['mild', 'moderate', 'severe', 'very-severe'];
   <div data-coldest data-generated={generated}>
     <section class="card mt-5 p-4 sm:p-5" data-coldest-headline hidden={!low} set:html={headlineHtml(coldest, lang, digits)} />
 
+  <AdSlot lang={lang} place="top" />
+
     <h2 class="mb-2 mt-8 text-lg font-semibold">{bn ? 'সব জেলার সর্বনিম্ন তাপমাত্রা' : 'Lowest temperature in every district'}</h2>
     <p class="mb-3 max-w-3xl text-[0.9375rem] text-ink-2">
       {

@@ -33,9 +33,20 @@ export const ADSENSE_SLOT = env('ADSENSE_SLOT');
  */
 export const ADSTERRA_KEY = adsterra('ADSTERRA_KEY', /^[0-9a-z]{16,64}$/i);
 export const ADSTERRA_SRC = adsterra('ADSTERRA_SRC', /^https:\/\/(?:[a-z0-9-]+\.)+[a-z]{2,}\/[\w./-]+$/i);
-/** Both values end up in a script on every number page, so a value that is not what it should be fails the build. */
+/**
+ * A second Adsterra banner (320×50), near the top of each page that has the ad slot: a separate ad unit,
+ * whose code has the same two parts as the one above.
+ */
+export const ADSTERRA_TOP_KEY = adsterra('ADSTERRA_TOP_KEY', /^[0-9a-z]{16,64}$/i);
+export const ADSTERRA_TOP_SRC = adsterra('ADSTERRA_TOP_SRC', /^https:\/\/(?:[a-z0-9-]+\.)+[a-z]{2,}\/[\w./-]+$/i);
+/**
+ * Adsterra social bar, on the same pages: its code is a single script; this is that script's src (one that
+ * starts with `//` is read as https).
+ */
+export const ADSTERRA_SOCIAL_SRC = adsterra('ADSTERRA_SOCIAL_SRC', /^https:\/\/(?:[a-z0-9-]+\.)+[a-z]{2,}\/[\w./-]+$/i);
+/** The values end up in a script on every number page, so a value that is not what it should be fails the build. */
 function adsterra(name: string, shape: RegExp): string {
-  const value = env(name);
+  const value = env(name).replace(/^\/\//, 'https://');
   if (value && !shape.test(value)) throw new Error(`${name} does not look right: "${value}"`);
   return value;
 }
