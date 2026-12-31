@@ -9,6 +9,7 @@ import {
   type Lang,
   type LatestEntry,
 } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import Ago from '../components/Ago.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import DateText from '../components/DateText.astro';
@@ -57,6 +58,8 @@ const path = '/weather';
   <h1 class="text-2xl font-semibold sm:text-3xl">{w.title}</h1>
 
   <WeatherMap lang={lang} cities={cities} />
+
+  <AdSlot lang={lang} place="top" />
 
   <p class="mt-4 text-[0.9375rem]">
     <a href={localePath(lang, '/lowest-temperature-today')}>

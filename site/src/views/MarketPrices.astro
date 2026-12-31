@@ -10,6 +10,7 @@ import {
   type Lang,
   type LatestEntry,
 } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import Ago from '../components/Ago.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import ChangeText from '../components/ChangeText.astro';
@@ -79,6 +80,8 @@ const path = '/market-price-today';
   <nav class="-mx-4 mt-4 flex gap-2 overflow-x-auto whitespace-nowrap px-4 pb-1 text-sm sm:mx-0 sm:px-0" aria-label={m.title}>
     {MARKET_GROUPS.map((g) => <a href={`#${g}`} class="card shrink-0 px-3 py-1.5 no-underline hover:underline">{m.groups[g]}</a>)}
   </nav>
+
+  <AdSlot lang={lang} place="top" />
 
   {
     MARKET_GROUPS.map((group) => {

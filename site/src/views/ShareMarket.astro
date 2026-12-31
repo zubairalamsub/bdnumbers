@@ -1,5 +1,6 @@
 ---
 import { defaultDigits, formatDate, formatSeriesValue, type Lang } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import ChangeTable from '../components/ChangeTable.astro';
 import DateText from '../components/DateText.astro';
@@ -58,6 +59,8 @@ const numberCols = [
       <ChangeTable entry={dsex!} lang={lang} />
     </div>
   </div>
+
+  <AdSlot lang={lang} place="top" />
 
   <div class="mt-4 grid gap-4 sm:grid-cols-3">
     <NumberCard entry={dses!} lang={lang} headingLevel={3} />

@@ -150,6 +150,8 @@ const faqs: FaqItem[] = bn
           <script type="application/json" is:inline set:html={JSON.stringify(finderData).replace(/</g, '\\u003c')} />
         </section>
 
+        <AdSlot lang={lang} place="top" />
+
         {drops.length > 0 && (
           <section class="card mt-6 overflow-hidden" aria-labelledby="drops-title">
             <div class="border-b border-grid p-4">

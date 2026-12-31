@@ -1,18 +1,36 @@
 ---
 import type { Lang } from '@bdnumbers/shared';
-import { ADSENSE_CLIENT, ADSENSE_SLOT, ADSTERRA_KEY, ADSTERRA_SRC } from '../config';
+import {
+  ADSENSE_CLIENT,
+  ADSENSE_SLOT,
+  ADSTERRA_KEY,
+  ADSTERRA_SOCIAL_SRC,
+  ADSTERRA_SRC,
+  ADSTERRA_TOP_KEY,
+  ADSTERRA_TOP_SRC,
+} from '../config';
 
 interface Props {
   lang: Lang;
+  /** `top`: the small banner under a page's headline numbers. Default: the slot at the end of the page. */
+  place?: 'top' | 'bottom';
 }
 
 // One optional ad slot. Off unless a network is configured at build time: AdSense (ADSENSE_CLIENT and
-// ADSENSE_SLOT) or, when AdSense is not, one 300×250 Adsterra banner (ADSTERRA_KEY and ADSTERRA_SRC).
-// Either network's script loads only once the slot is about to scroll into view, so it never delays the page.
-const { lang } = Astro.props;
+// ADSENSE_SLOT) or, when AdSense is not, Adsterra: a 300×250 banner here (ADSTERRA_KEY and ADSTERRA_SRC),
+// a 320×50 banner in the top slot (ADSTERRA_TOP_KEY and ADSTERRA_TOP_SRC) and a social bar (ADSTERRA_SOCIAL_SRC),
+// which the bottom slot loads. Each script loads only once its slot is about to scroll into view (the social
+// bar once the page has loaded), so it never delays the page.
+const { lang, place = 'bottom' } = Astro.props;
+const top = place === 'top';
 const label = lang === 'bn' ? 'বিজ্ঞাপন' : 'Advertisement';
-const adsense = Boolean(ADSENSE_CLIENT && ADSENSE_SLOT);
-const adsterra = !adsense && Boolean(ADSTERRA_KEY && ADSTERRA_SRC);
+const adsense = !top && Boolean(ADSENSE_CLIENT && ADSENSE_SLOT);
+const noAdsense = !(ADSENSE_CLIENT && ADSENSE_SLOT);
+const banner = top
+  ? { key: ADSTERRA_TOP_KEY, src: ADSTERRA_TOP_SRC, width: 320, height: 50 }
+  : { key: ADSTERRA_KEY, src: ADSTERRA_SRC, width: 300, height: 250 };
+const adsterra = noAdsense && Boolean(banner.key && banner.src);
+const social = noAdsense && !top && ADSTERRA_SOCIAL_SRC;
 ---
 
 {
@@ -31,13 +49,21 @@ const adsterra = !adsense && Boolean(ADSTERRA_KEY && ADSTERRA_SRC);
 }
 {
   adsterra && (
-    <aside class="mt-8" aria-label={label} data-adsterra-key={ADSTERRA_KEY} data-adsterra-src={ADSTERRA_SRC}>
+    <aside
+      class={top ? 'mt-5' : 'mt-8'}
+      aria-label={label}
+      data-adsterra-key={banner.key}
+      data-adsterra-src={banner.src}
+      data-adsterra-width={banner.width}
+      data-adsterra-height={banner.height}
+    >
       <p class="mb-1 text-xs text-muted">{label}</p>
       {/* The banner's own size, reserved up front so nothing below it moves when the ad arrives. */}
-      <div class="h-[250px] w-[300px] max-w-full overflow-hidden" data-adsterra-frame />
+      <div class="max-w-full overflow-hidden" style={`width:${banner.width}px;height:${banner.height}px`} data-adsterra-frame />
     </aside>
   )
 }
+{social && <div hidden data-adsterra-social={social} />}
 
 <script>
   /** Run `load` once, when `slot` is within 400px of the viewport. */
@@ -68,18 +94,44 @@ const adsterra = !adsense && Boolean(ADSTERRA_KEY && ADSTERRA_SRC);
 
   // Adsterra's banner code is two scripts: one sets the global `atOptions`, the next reads it and puts the
   // ad's iframe where that script sits. They are added here, in that order, inside the frame, with the
-  // same attributes as in the code Adsterra gives (data-cfasync keeps Cloudflare from deferring it).
-  const adsterra = document.querySelector<HTMLElement>('[data-adsterra-key]');
-  const frame = adsterra?.querySelector<HTMLElement>('[data-adsterra-frame]');
-  if (adsterra && frame) {
-    whenNear(adsterra, () => {
-      const key = adsterra.dataset.adsterraKey!;
-      const options = document.createElement('script');
-      options.textContent = `atOptions = ${JSON.stringify({ key, format: 'iframe', height: 250, width: 300, params: {} })};`;
-      const invoke = document.createElement('script');
-      invoke.dataset.cfasync = 'false';
-      invoke.src = adsterra.dataset.adsterraSrc!;
-      frame.append(options, invoke);
+  // same attributes as in the code Adsterra gives (data-cfasync keeps Cloudflare from deferring it). With two
+  // banners on a page, the second waits until the first's script has run, so it cannot read the first's
+  // `atOptions` in place of its own.
+  let queue = Promise.resolve();
+  for (const slot of document.querySelectorAll<HTMLElement>('[data-adsterra-key]')) {
+    const frame = slot.querySelector<HTMLElement>('[data-adsterra-frame]');
+    if (!frame) continue;
+    whenNear(slot, () => {
+      queue = queue.then(
+        () =>
+          new Promise<void>((done) => {
+            const { adsterraKey: key, adsterraSrc, adsterraWidth, adsterraHeight } = slot.dataset;
+            const options = document.createElement('script');
+            const size = { height: Number(adsterraHeight), width: Number(adsterraWidth) };
+            options.textContent = `atOptions = ${JSON.stringify({ key, format: 'iframe', ...size, params: {} })};`;
+            const invoke = document.createElement('script');
+            invoke.dataset.cfasync = 'false';
+            invoke.src = adsterraSrc!;
+            const next = () => setTimeout(done, 500);
+            invoke.onload = next;
+            invoke.onerror = next;
+            setTimeout(done, 5000);
+            frame.append(options, invoke);
+          }),
+      );
     });
+  }
+
+  // The social bar is one script that places itself on the page; it is added once the page has loaded.
+  const social = document.querySelector<HTMLElement>('[data-adsterra-social]');
+  if (social) {
+    const add = () => {
+      const script = document.createElement('script');
+      script.dataset.cfasync = 'false';
+      script.src = social.dataset.adsterraSocial!;
+      document.body.append(script);
+    };
+    if (document.readyState === 'complete') add();
+    else window.addEventListener('load', add, { once: true });
   }
 </script>

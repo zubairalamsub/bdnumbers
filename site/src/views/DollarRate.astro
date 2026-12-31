@@ -1,5 +1,6 @@
 ---
 import { currencyName, defaultDigits, formatDate, formatSeriesValue, fractionDigits, type Lang } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import ChangeTable from '../components/ChangeTable.astro';
 import ChangeText from '../components/ChangeText.astro';
@@ -68,6 +69,8 @@ const pagePath = '/dollar-rate-today';
       <ChangeTable entry={usd!} lang={lang} />
     </div>
   </div>
+
+  <AdSlot lang={lang} place="top" />
 
   <div class="mt-4">
     <LineChart

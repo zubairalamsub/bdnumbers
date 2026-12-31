@@ -1,5 +1,6 @@
 ---
 import { BHORI_GRAMS, KARAT_ORDER, defaultDigits, formatDate, formatSeriesValue, type Lang, type LatestEntry } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import ChangeTable from '../components/ChangeTable.astro';
 import ChangeText from '../components/ChangeText.astro';
@@ -56,6 +57,8 @@ const h1 =
       <ChangeTable entry={top} lang={lang} />
     </div>
   </div>
+
+  <AdSlot lang={lang} place="top" />
 
   <section class="mt-4 card overflow-x-auto">
     <table class="data-table text-[0.9375rem]">

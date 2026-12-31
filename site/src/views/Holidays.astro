@@ -1,5 +1,6 @@
 ---
 import { OFFICIAL_HOLIDAYS, defaultDigits, dhakaDate, formatDate, formatNumber, toBengaliDigits, type Lang } from '@bdnumbers/shared';
+import AdSlot from '../components/AdSlot.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import PageSeo from '../components/PageSeo.astro';
 import Related from '../components/Related.astro';
@@ -79,6 +80,8 @@ const path = '/holidays';
       </div>
     )
   }
+
+  <AdSlot lang={lang} place="top" />
 
   {
     [...byMonth.entries()].map(([ym, list]) => (
